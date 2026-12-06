@@ -1,0 +1,35 @@
+# P0-03 — Publication + concurrent clients prototype: Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: superpowers:executing-plans. Steps use checkbox (`- [ ]`) syntax.
+
+**Goal:** Show that GM-private content and explicitly published snapshots stay separate for every read path (fields, assets, search, relationships, errors, refresh), and that several player browsers see only their own authorized view, refreshed by scoped polling. Measure whether SSE is justified.
+
+**Architecture:** A new `publication` module and a minimal `lore` spike module (GM-private lore entries plus typed relations; a stand-in for the Phase 1 entity registry, like `PlayerCharacter` in P0-02), plus an `assets` module with private local storage. Player reads go **only** through publication snapshots and computed projections. No player endpoint loads a lore row into a response model. The polling endpoint uses conditional requests (`ETag`, computed from the caller's authorized projection only).
+
+**Spec:** 03-domain "Knowledge and visibility"; 02-architecture "Concurrent clients", "API conventions"; 07-ux "Publishing and editing"; 10-acceptance SEC-03, SEC-04, SEC-05, SEC-06, SEC-08; roadmap P0-03; WEB-005, WEB-008.
+
+## Decisions (reversible defaults, recorded in ADR-0005 and ADR-0006)
+
+| Topic | Default |
+|---|---|
+| Source content | `lore_entry` (campaign-scoped): `title`, `summary`, `body`, `gm_secret`, `revision`. All fields are GM-only by default. `lore_relation`: from/to entry, `label`, `player_visible` (default false). |
+| Publication | `publication` row per published item: `source_type='lore_entry'`, `source_id`, `source_revision` at publish time, `snapshot` (JSONB holding **only** the GM-selected allowlisted fields copied at publish time), optional `asset_id`, `audience` (`all_players` or `selected`), `status` (`published` or `unpublished`), `revision`, `published_by`/`published_at`. A `publication_audience(publication_id, membership_id)` table holds targeted audiences. |
+| Publishable fields | `title` (always), `summary` and `body` (opt-in per publication). `gm_secret` is **never** publishable (422 if selected). |
+| Snapshot semantics | Private source edits never change a snapshot. The GM view shows `stale = source.revision > publication.source_revision`. Republish replaces the snapshot (new publication revision). Unpublish removes it from all player reads immediately. |
+| Preview | `POST …/publications/preview` returns the exact player DTO that would be stored, without persisting it (07-ux "render the exact sanitized player projection"). |
+| Audience check | Player read requires an active membership, a publication with `status='published'`, and either `audience='all_players'` or a `publication_audience` row for **the player's current membership**. This is evaluated in the SQL `WHERE` clause, so counts, search and ETags never see other rows. |
+| Search | Player search uses PostgreSQL full-text search over the **snapshot** text of publications visible to the caller (filter first, then match). GM search covers lore entries. A player query for a secret term matches nothing because secret text never exists in any snapshot. |
+| Relationships | A player sees a relation only if it is `player_visible` **and** both endpoint entries are published to that player. It is rendered as a link between publication IDs, never source IDs. |
+| Assets | GM uploads PNG/JPEG/WebP of at most 10 MB (`assets` setting) to private storage outside any static directory, keyed by a random ID. Uploads are validated and **re-encoded with Pillow**, which strips metadata (EXIF/GPS) and rejects decompression bombs (max 40 MP). Players can fetch only an asset referenced by a publication visible to them, via `GET /campaigns/{cid}/publications/{pid}/asset`, with `Content-Type` from the stored type, `X-Content-Type-Options: nosniff`, `Content-Disposition: inline`, `Cache-Control: private, no-store` and a restrictive CSP. GM and player map variants are separate assets. |
+| Live refresh | Players poll `GET /campaigns/{cid}/feed` every 3 s (configurable in the client). The response is the authorized list of visible publication summaries plus an `ETag` = hash of that payload. `If-None-Match` returns 304. Revocation returns 404, which makes the client clear its in-memory campaign state. SSE is evaluated by measurement (latency and server cost) and is **not** built unless polling misses the 3–5 s target. |
+| Stale UI | The player client shows "last updated hh:mm:ss". On a failed poll it shows "Connection lost — showing last known view" and keeps retrying. On 404 it clears the view and shows "You no longer have access to this campaign". |
+| Membership lock | Player reads need no lock. There are still no player writes in P0-03. Audience changes and unpublish are GM writes in a single transaction. |
+
+## Tasks
+
+- [ ] **T1 Schema:** migration `0003_lore_publication_assets` (lore_entry, lore_relation with composite FKs to keep both ends in one campaign, asset, publication, publication_audience with a composite FK to membership in the same campaign, GIN FTS index over the snapshot text). Tests: model/migration parity; cross-campaign relation and audience rejected by FKs.
+- [ ] **T2 Lore + publication services and GM API:** CRUD lore entries/relations (GM), preview, publish, republish, unpublish and audience change, with audit events. Tests: preview equals the stored projection; `gm_secret` not publishable; snapshot unchanged by source edits; stale flag; unpublish removes; player and outsider denied on every GM route.
+- [ ] **T3 Player read paths:** list, get, search, related links, asset and feed with ETag. Tests (SEC-03/04/05): targeted handout to Alice is invisible to Bob, Carol and Oscar across list, get, search, feed, relations and asset; secret-term search returns nothing; hidden relation and unpublished endpoint not exposed; ETag identical for Bob before and after the GM publishes to Alice only (no hidden-update signal); asset download denied for an unpublished or GM-only asset; malformed IDs give no detail; revoked member gets 404 on the feed.
+- [ ] **T4 Assets:** upload validation (type sniffing, size, pixel limit, re-encode strips EXIF), private storage path, protected serving headers. Tests: fake PNG with HTML content rejected; EXIF GPS removed; oversized rejected; storage dir not under any served path.
+- [ ] **T5 Web + live refresh:** GM lore/publish UI with preview, player published view with polling and stale/revoked states; regenerate contracts. Vitest: polling uses If-None-Match; failure shows stale banner; 404 clears view.
+- [ ] **T6 E2E + measurement:** Playwright with GM, Alice and Bob simultaneous. Publish targeted → Alice sees it within N s, Bob never sees it in DOM or network; republish/unpublish propagate; source edit does not leak; revocation clears Alice's view. Measure publish→visible latency over 10 runs and record it. ADR-0005 (publication strategy), ADR-0006 (live refresh: polling, SSE decision), evidence, review.

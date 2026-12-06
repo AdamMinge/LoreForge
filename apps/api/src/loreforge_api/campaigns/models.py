@@ -59,6 +59,7 @@ class Membership(Base):
     __tablename__ = "membership"
     __table_args__ = (
         UniqueConstraint("campaign_id", "account_id"),
+        UniqueConstraint("campaign_id", "id"),  # target of scope-consistent composite FKs
         CheckConstraint("role IN ('player')", name="role"),
         CheckConstraint("status IN ('active', 'revoked')", name="status"),
     )

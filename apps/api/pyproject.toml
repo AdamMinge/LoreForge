@@ -7,6 +7,7 @@ dependencies = [
     "alembic>=1.20.1",
     "argon2-cffi>=25.1.0",
     "fastapi>=0.165.2",
+    "pillow>=13.0.0",
     "psycopg[binary]>=3",
     "pydantic-settings>=2.16.4",
     "sqlalchemy>=2",
@@ -36,6 +37,8 @@ ignore = []
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S105", "S106"]
+# Alembic-generated operations: long lines are reformatted, not hand-wrapped.
+"src/loreforge_api/migrations/versions/*" = ["E501"]
 
 [tool.mypy]
 strict = true

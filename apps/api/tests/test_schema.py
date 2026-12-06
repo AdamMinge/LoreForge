@@ -6,7 +6,7 @@ import pytest
 from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.runtime.migration import MigrationContext
-from sqlalchemy import Engine, text
+from sqlalchemy import Engine, func, text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session
 
@@ -19,7 +19,9 @@ from loreforge_api.campaigns.models import (
 )
 from loreforge_api.db import Base
 from loreforge_api.identity.models import Account, Workspace
+from loreforge_api.lore.models import LoreEntry, LoreRelation
 from loreforge_api.migrations_runtime import alembic_config
+from loreforge_api.publication.models import Publication, PublicationAudience
 
 
 def _account(db: Session, name: str) -> Account:
@@ -135,3 +137,92 @@ def test_account_email_is_unique_case_insensitively_via_normalized_column(db: Se
     )
     with pytest.raises(IntegrityError):
         db.flush()
+
+
+def test_relation_endpoints_must_share_the_campaign(db: Session) -> None:
+    campaign_a, campaign_b = _campaign(db), _campaign(db)
+    entry_a = LoreEntry(campaign_id=campaign_a.id, title="A")
+    entry_b = LoreEntry(campaign_id=campaign_b.id, title="B")
+    db.add_all([entry_a, entry_b])
+    db.flush()
+    db.add(
+        LoreRelation(
+            campaign_id=campaign_a.id, from_entry_id=entry_a.id, to_entry_id=entry_b.id, label="x"
+        )
+    )
+    with pytest.raises(IntegrityError):
+        db.flush()
+
+
+def test_publication_audience_must_be_a_membership_of_the_same_campaign(db: Session) -> None:
+    campaign_a, campaign_b = _campaign(db), _campaign(db)
+    carol = _account(db, "carol")
+    membership_b = Membership(campaign_id=campaign_b.id, account_id=carol.id)
+    entry = LoreEntry(campaign_id=campaign_a.id, title="Handout")
+    db.add_all([membership_b, entry])
+    db.flush()
+    publication = Publication(
+        campaign_id=campaign_a.id,
+        source_id=entry.id,
+        source_revision=1,
+        snapshot={"title": "Handout"},
+        audience="selected",
+        published_by=carol.id,
+        published_at=func.now(),
+    )
+    db.add(publication)
+    db.flush()
+    db.add(
+        PublicationAudience(
+            publication_id=publication.id, membership_id=membership_b.id, campaign_id=campaign_a.id
+        )
+    )
+    with pytest.raises(IntegrityError):
+        db.flush()
+
+
+def test_publication_source_must_belong_to_its_campaign(db: Session) -> None:
+    campaign_a, campaign_b = _campaign(db), _campaign(db)
+    gm = _account(db, "gm-x")
+    entry_b = LoreEntry(campaign_id=campaign_b.id, title="Secret B")
+    db.add(entry_b)
+    db.flush()
+    db.add(
+        Publication(
+            campaign_id=campaign_a.id,
+            source_id=entry_b.id,
+            source_revision=1,
+            snapshot={},
+            audience="all_players",
+            published_by=gm.id,
+            published_at=func.now(),
+        )
+    )
+    with pytest.raises(IntegrityError):
+        db.flush()
+
+
+def test_search_vector_is_generated_from_search_text_only(db: Session) -> None:
+    campaign = _campaign(db)
+    gm = _account(db, "gm-y")
+    entry = LoreEntry(campaign_id=campaign.id, title="T", gm_secret="dragon-hoard")
+    db.add(entry)
+    db.flush()
+    db.add(
+        Publication(
+            campaign_id=campaign.id,
+            source_id=entry.id,
+            source_revision=1,
+            snapshot={"title": "Harbour rumour"},
+            search_text="Harbour rumour",
+            audience="all_players",
+            published_by=gm.id,
+            published_at=func.now(),
+        )
+    )
+    db.flush()
+    match = text(
+        "SELECT count(*) FROM publication WHERE search_vector @@ plainto_tsquery('simple', :q)"
+    )
+    assert db.execute(match, {"q": "harbour"}).scalar_one() == 1
+    assert db.execute(match, {"q": "dragon"}).scalar_one() == 0
