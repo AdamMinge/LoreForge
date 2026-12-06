@@ -407,17 +407,69 @@ def test_revocation_is_effective_on_next_request(app: FastAPI, world: World, db:
     assert again.status_code == 200
 
 
-def test_reinvited_member_does_not_regain_old_assignments(app: FastAPI, world: World) -> None:
+def test_revoked_member_cannot_rejoin_with_an_unused_invitation(app: FastAPI, world: World) -> None:
+    a = world.campaign_a
+    spare = invite(app, a)  # e.g. a link posted earlier in a group chat
+    gm, token = signed_in(app, "gm")
+    gm.post(f"{API}/campaigns/{a}/members/{world.membership_alice}/revoke", headers=csrf(token))
+    alice, alice_csrf = signed_in(app, "alice")
+    r = alice.post(f"{API}/invitations/redeem", json={"token": spare}, headers=csrf(alice_csrf))
+    assert r.status_code == 403
+    assert r.json()["error"]["code"] == "membership_revoked"
+    assert alice.get(f"{API}/campaigns/{a}").status_code == 404
+    # The refused attempt did not consume the invitation.
+    ok = browser(app).post(
+        f"{API}/invitations/redeem", json={"token": spare, "new_account": new_account("ivy")}
+    )
+    assert ok.status_code == 201
+
+
+def test_gm_can_reinstate_revoked_member_without_old_assignments(
+    app: FastAPI, world: World
+) -> None:
     gm, token = signed_in(app, "gm")
     a = world.campaign_a
-    gm.post(f"{API}/campaigns/{a}/members/{world.membership_alice}/revoke", headers=csrf(token))
-    invitation = invite(app, a)
-    alice, alice_csrf = signed_in(app, "alice")
-    r = alice.post(
-        f"{API}/invitations/redeem", json={"token": invitation}, headers=csrf(alice_csrf)
-    )
-    assert r.status_code == 201
+    base = f"{API}/campaigns/{a}/members/{world.membership_alice}"
+    gm.post(f"{base}/revoke", headers=csrf(token))
+    r = gm.post(f"{base}/reinstate", headers=csrf(token))
+    assert r.status_code == 200
+    assert r.json()["status"] == "active"
+    alice, _ = signed_in(app, "alice")
+    assert alice.get(f"{API}/campaigns/{a}").status_code == 200
     assert alice.get(f"{API}/campaigns/{a}/characters").json() == []
+    bob, bob_csrf = signed_in(app, "bob")
+    assert bob.post(f"{base}/reinstate", headers=csrf(bob_csrf)).status_code == 403
+
+
+def test_gm_can_list_and_revoke_invitations(app: FastAPI, world: World) -> None:
+    a = world.campaign_a
+    pending = invite(app, a)
+    gm, token = signed_in(app, "gm")
+    listing = gm.get(f"{API}/campaigns/{a}/invitations").json()
+    statuses = sorted(i["status"] for i in listing)
+    assert statuses == ["pending", "redeemed", "redeemed"]  # Alice, Bob, and the new one
+    assert all("token" not in i for i in listing)
+    assert pending not in str(listing)
+    pending_id = next(i["id"] for i in listing if i["status"] == "pending")
+    r = gm.post(f"{API}/campaigns/{a}/invitations/{pending_id}/revoke", headers=csrf(token))
+    assert r.status_code == 200
+    assert r.json()["status"] == "revoked"
+    redeem = browser(app).post(
+        f"{API}/invitations/redeem", json={"token": pending, "new_account": new_account("jo")}
+    )
+    assert redeem.json()["error"]["code"] == "invitation_invalid"
+
+
+def test_invitation_management_is_gm_only_and_campaign_scoped(app: FastAPI, world: World) -> None:
+    invite(app, world.campaign_b)
+    gm, token = signed_in(app, "gm")
+    b_invitation = gm.get(f"{API}/campaigns/{world.campaign_b}/invitations").json()[-1]["id"]
+    wrong_path = f"{API}/campaigns/{world.campaign_a}/invitations/{b_invitation}/revoke"
+    assert gm.post(wrong_path, headers=csrf(token)).status_code == 404
+    alice, _ = signed_in(app, "alice")
+    assert alice.get(f"{API}/campaigns/{world.campaign_a}/invitations").status_code == 403
+    oscar, _ = signed_in(app, "oscar")
+    assert oscar.get(f"{API}/campaigns/{world.campaign_a}/invitations").status_code == 404
 
 
 def test_revoke_membership_of_other_campaign_via_wrong_path_is_404(

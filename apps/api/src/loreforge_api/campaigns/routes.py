@@ -85,6 +85,15 @@ class InvitationCreated(BaseModel):
     expires_at: datetime
 
 
+class InvitationView(BaseModel):
+    """GM listing entry. The token is never retrievable after creation."""
+
+    id: uuid.UUID
+    created_at: datetime
+    expires_at: datetime
+    status: service.InvitationStatus
+
+
 class NewAccountRequest(StrictRequest):
     email: str = Field(max_length=320)
     password: str = Field(max_length=MAX_PASSWORD_LENGTH + 1)
@@ -226,6 +235,35 @@ def create_invitation(
     )
 
 
+def _invitation_view(item: service.InvitationItem) -> InvitationView:
+    return InvitationView(
+        id=item.id,
+        created_at=item.created_at,
+        expires_at=item.expires_at,
+        status=item.status,
+    )
+
+
+@router.get("/campaigns/{campaign_id}/invitations")
+def list_invitations(access: Access, db: DbSession) -> list[InvitationView]:
+    return [_invitation_view(i) for i in service.list_invitations(db, access)]
+
+
+@router.post("/campaigns/{campaign_id}/invitations/{invitation_id}/revoke")
+def revoke_invitation(
+    invitation_id: uuid.UUID,
+    request: Request,
+    access: Access,
+    actor: CurrentActor,
+    db: DbSession,
+) -> InvitationView:
+    item = service.revoke_invitation(
+        db, access, actor.account_id, invitation_id, request_id=request_id(request)
+    )
+    db.commit()
+    return _invitation_view(item)
+
+
 @router.post("/invitations/redeem", status_code=201)
 def redeem_invitation(
     body: RedeemInvitationRequest,
@@ -235,11 +273,8 @@ def redeem_invitation(
     db: DbSession,
     passwords: Annotated[PasswordService, Depends(passwords_of)],
 ) -> RedeemInvitationResponse:
-    limiter = limiters_of(request)["redeem_ip"]
-    ip_key = f"ip:{client_ip(request)}"
-    if limiter.blocked(ip_key):
+    if not limiters_of(request)["redeem_ip"].acquire(client_ip(request)):
         raise ApiError(429, "rate_limited", "Too many attempts. Try again later.")
-    limiter.record(ip_key)
 
     if actor is not None and body.new_account is not None:
         raise ApiError(400, "bad_request", "Sign out before creating a new account.")
@@ -326,6 +361,21 @@ def revoke_member(
     db: DbSession,
 ) -> MemberView:
     item = service.revoke_membership(
+        db, access, actor.account_id, membership_id, request_id=request_id(request)
+    )
+    db.commit()
+    return _member_view(item)
+
+
+@router.post("/campaigns/{campaign_id}/members/{membership_id}/reinstate")
+def reinstate_member(
+    membership_id: uuid.UUID,
+    request: Request,
+    access: Access,
+    actor: CurrentActor,
+    db: DbSession,
+) -> MemberView:
+    item = service.reinstate_membership(
         db, access, actor.account_id, membership_id, request_id=request_id(request)
     )
     db.commit()

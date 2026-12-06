@@ -14,7 +14,9 @@ cleanup
 export LOREFORGE_TEST_ADMIN_DATABASE_URL="postgresql+psycopg://loreforge_test:${LOREFORGE_TEST_DB_PASSWORD}@127.0.0.1:55432/postgres"
 
 cd "$ROOT/apps/api"
-uv run ruff check .
-uv run ruff format --check .
-uv run mypy src tests
+if [ "${SKIP_STATIC:-0}" != "1" ]; then  # SKIP_STATIC=1: tests only (dev loop)
+  uv run ruff check .
+  uv run ruff format --check .
+  uv run mypy src tests
+fi
 uv run pytest "$@"

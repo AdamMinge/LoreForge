@@ -3,6 +3,7 @@
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import Literal
 
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
@@ -107,7 +108,7 @@ def create_invitation(
     request_id: str | None,
 ) -> tuple[Invitation, str]:
     """Creates a single-use invitation. The raw token is returned once and never stored."""
-    authorize(access, CampaignAction.CREATE_INVITATION)
+    authorize(access, CampaignAction.MANAGE_INVITATIONS)
     hours = expires_in_hours or settings.invitation_default_hours
     if not 1 <= hours <= settings.invitation_max_hours:
         raise ApiError(422, "validation_error", "The invitation lifetime is out of range.")
@@ -131,6 +132,81 @@ def create_invitation(
         target_id=invitation.id,
     )
     return invitation, token
+
+
+InvitationStatus = Literal["pending", "redeemed", "revoked", "expired"]
+
+
+@dataclass(frozen=True)
+class InvitationItem:
+    id: uuid.UUID
+    created_at: datetime
+    expires_at: datetime
+    status: InvitationStatus
+
+
+def _invitation_status(invitation: Invitation, now: datetime) -> InvitationStatus:
+    if invitation.revoked_at is not None:
+        return "revoked"
+    if invitation.redeemed_at is not None:
+        return "redeemed"
+    if invitation.expires_at <= now:
+        return "expired"
+    return "pending"
+
+
+def _invitation_item(invitation: Invitation, now: datetime) -> InvitationItem:
+    return InvitationItem(
+        invitation.id,
+        invitation.created_at,
+        invitation.expires_at,
+        _invitation_status(invitation, now),
+    )
+
+
+def list_invitations(db: Session, access: CampaignAccess) -> list[InvitationItem]:
+    authorize(access, CampaignAction.MANAGE_INVITATIONS)
+    now = datetime.now(UTC)
+    rows = db.scalars(
+        select(Invitation)
+        .where(Invitation.campaign_id == access.campaign.id)
+        .order_by(Invitation.created_at, Invitation.id)
+    ).all()
+    return [_invitation_item(i, now) for i in rows]
+
+
+def revoke_invitation(
+    db: Session,
+    access: CampaignAccess,
+    actor: uuid.UUID,
+    invitation_id: uuid.UUID,
+    *,
+    request_id: str | None,
+) -> InvitationItem:
+    """Revokes a not-yet-redeemed invitation. Idempotent; redeemed ones stay redeemed."""
+    authorize(access, CampaignAction.MANAGE_INVITATIONS)
+    invitation = db.scalars(
+        select(Invitation)
+        .where(Invitation.id == invitation_id, Invitation.campaign_id == access.campaign.id)
+        .with_for_update()
+    ).one_or_none()
+    if invitation is None:
+        raise NOT_FOUND
+    now = datetime.now(UTC)
+    if invitation.revoked_at is None and invitation.redeemed_at is None:
+        invitation.revoked_at = now
+        audit.record(
+            db,
+            "invitation.revoked",
+            actor_account_id=actor,
+            request_id=request_id,
+            workspace_id=access.campaign.workspace_id,
+            campaign_id=access.campaign.id,
+            target_type="invitation",
+            target_id=invitation.id,
+        )
+        db.flush()
+    return _invitation_item(invitation, now)
 
 
 @dataclass(frozen=True)
@@ -181,26 +257,24 @@ def join_campaign(
     ).one_or_none()
     if membership is not None and membership.status == "active":
         raise ApiError(409, "already_member", "You are already a member of this campaign.")
-    action = "membership.created"
-    if membership is None:
-        membership = Membership(campaign_id=campaign.id, account_id=account_id)
-        db.add(membership)
-        try:
-            with db.begin_nested():
-                db.flush()
-        except IntegrityError as exc:  # concurrent join of the same account
-            raise ApiError(
-                409, "already_member", "You are already a member of this campaign."
-            ) from exc
-    else:
-        membership.status = "active"
-        membership.revoked_at = None
-        membership.revision += 1
-        action = "membership.reactivated"
-        db.flush()
+    if membership is not None:
+        # A removed player must not let themselves back in with any spare link; only the GM
+        # can reinstate them. The caller's rollback leaves the invitation unconsumed.
+        raise ApiError(
+            403,
+            "membership_revoked",
+            "Your access to this campaign was removed. Ask the GM to reinstate you.",
+        )
+    membership = Membership(campaign_id=campaign.id, account_id=account_id)
+    db.add(membership)
+    try:
+        with db.begin_nested():
+            db.flush()
+    except IntegrityError as exc:  # concurrent join of the same account
+        raise ApiError(409, "already_member", "You are already a member of this campaign.") from exc
     for event, target_type, target_id in (
         ("invitation.redeemed", "invitation", claimed.id),
-        (action, "membership", membership.id),
+        ("membership.created", "membership", membership.id),
     ):
         audit.record(
             db,
@@ -277,6 +351,42 @@ def revoke_membership(
         audit.record(
             db,
             "membership.revoked",
+            actor_account_id=actor,
+            request_id=request_id,
+            workspace_id=access.campaign.workspace_id,
+            campaign_id=access.campaign.id,
+            target_type="membership",
+            target_id=membership.id,
+        )
+        db.flush()
+    name = db.scalar(select(Account.display_name).where(Account.id == membership.account_id))
+    return MemberItem(membership.id, membership.account_id, name or "", membership.status)
+
+
+def reinstate_membership(
+    db: Session,
+    access: CampaignAccess,
+    actor: uuid.UUID,
+    membership_id: uuid.UUID,
+    *,
+    request_id: str | None,
+) -> MemberItem:
+    """GM-only way back in for a revoked player. Old assignments stay revoked. Idempotent."""
+    authorize(access, CampaignAction.MANAGE_MEMBERS)
+    membership = db.scalars(
+        select(Membership)
+        .where(Membership.id == membership_id, Membership.campaign_id == access.campaign.id)
+        .with_for_update()
+    ).one_or_none()
+    if membership is None:
+        raise NOT_FOUND
+    if membership.status != "active":
+        membership.status = "active"
+        membership.revoked_at = None
+        membership.revision += 1
+        audit.record(
+            db,
+            "membership.reinstated",
             actor_account_id=actor,
             request_id=request_id,
             workspace_id=access.campaign.workspace_id,

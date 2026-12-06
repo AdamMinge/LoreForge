@@ -2,10 +2,12 @@
 
 import hashlib
 import io
+import threading
 from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi import FastAPI
+from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
@@ -18,6 +20,8 @@ from loreforge_api.identity.service import (
     OwnerAlreadyExistsError,
     bootstrap_owner,
     create_account,
+    issue_session,
+    resolve_session,
 )
 from loreforge_api.main import create_app
 from tests.helpers import PASSWORD, TEST_ORIGIN, browser, csrf, login
@@ -59,7 +63,10 @@ def test_login_sets_hardened_session_cookie(app: FastAPI, alice: Account) -> Non
 def test_login_cookie_is_secure_when_configured(db_settings: Settings, alice: Account) -> None:
     app = create_app(db_settings.model_copy(update={"cookie_secure": True}))
     response = browser(app).post("/api/v1/auth/login", json={"email": ALICE, "password": PASSWORD})
-    assert "Secure" in response.headers["set-cookie"]
+    cookie = response.headers["set-cookie"]
+    assert cookie.startswith("__Host-lf_session=")  # host-only, Secure, Path=/
+    assert "Secure" in cookie
+    assert "Domain" not in cookie
     app.state.engine.dispose()
 
 
@@ -304,3 +311,69 @@ def test_auth_audit_events_contain_no_secrets(app: FastAPI, alice: Account, db: 
 
 def test_origin_constant_matches_settings(db_settings: Settings) -> None:
     assert db_settings.allowed_origins == [TEST_ORIGIN]
+
+
+def test_concurrent_login_attempts_cannot_exceed_the_limit(app: FastAPI, alice: Account) -> None:
+    barrier = threading.Barrier(20)
+    codes: list[int] = []
+    lock = threading.Lock()
+
+    def attempt() -> None:
+        client = browser(app)
+        barrier.wait()
+        r = client.post("/api/v1/auth/login", json={"email": ALICE, "password": "wrong-password"})
+        with lock:
+            codes.append(r.status_code)
+
+    threads = [threading.Thread(target=attempt) for _ in range(20)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert codes.count(401) == 5
+    assert codes.count(429) == 15
+
+
+def test_failures_from_another_client_do_not_lock_out_the_owner(
+    app: FastAPI, alice: Account
+) -> None:
+    attacker = TestClient(app, headers={"Origin": TEST_ORIGIN}, client=("198.51.100.7", 4000))
+    for _ in range(6):
+        attacker.post("/api/v1/auth/login", json={"email": ALICE, "password": "wrong-password"})
+    blocked = attacker.post("/api/v1/auth/login", json={"email": ALICE, "password": PASSWORD})
+    assert blocked.status_code == 429
+    owner = TestClient(app, headers={"Origin": TEST_ORIGIN}, client=("203.0.113.9", 4000))
+    assert (
+        owner.post("/api/v1/auth/login", json={"email": ALICE, "password": PASSWORD}).status_code
+        == 200
+    )
+
+
+def test_successful_login_does_not_use_up_the_failure_budget(app: FastAPI, alice: Account) -> None:
+    client = browser(app)
+    for _ in range(10):
+        login(client, ALICE)
+
+
+def test_failed_login_audit_identifies_targeted_account(
+    app: FastAPI, alice: Account, db: Session
+) -> None:
+    browser(app).post("/api/v1/auth/login", json={"email": ALICE, "password": "wrong-password"})
+    event = db.scalars(select(AuditEvent)).one()
+    assert (event.action, event.target_type, event.target_id) == (
+        "auth.login_failed",
+        "account",
+        alice.id,
+    )
+
+
+def test_session_lookup_never_commits_the_callers_pending_work(
+    db: Session, db_settings: Settings, alice: Account
+) -> None:
+    issued = issue_session(db, db_settings, alice.id)
+    db.execute(update(AuthSession).values(last_seen_at=datetime.now(UTC) - timedelta(hours=1)))
+    db.commit()
+    db.add(Workspace(name="uncommitted", owner_account_id=alice.id))
+    assert resolve_session(db, db_settings, issued.token) is not None
+    db.rollback()
+    assert db.scalars(select(Workspace)).first() is None

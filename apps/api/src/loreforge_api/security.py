@@ -18,10 +18,13 @@ from sqlalchemy.orm import Session
 from loreforge_api.config import Settings
 from loreforge_api.db import get_db
 from loreforge_api.errors import ApiError
-from loreforge_api.identity.service import resolve_session
+from loreforge_api.identity.service import resolve_session, touch_session
 from loreforge_api.identity.tokens import hash_token
 
 SESSION_COOKIE = "lf_session"
+# With HTTPS the "__Host-" prefix makes the cookie host-only, Secure and Path=/,
+# so a sibling subdomain cannot inject or overwrite it.
+SECURE_SESSION_COOKIE = "__Host-lf_session"
 CSRF_HEADER = "X-CSRF-Token"
 UNSAFE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
@@ -38,6 +41,10 @@ def settings_of(request: Request) -> Settings:
     return settings
 
 
+def session_cookie_name(settings: Settings) -> str:
+    return SECURE_SESSION_COOKIE if settings.cookie_secure else SESSION_COOKIE
+
+
 def require_trusted_origin(request: Request) -> None:
     if request.method not in UNSAFE_METHODS:
         return
@@ -47,16 +54,19 @@ def require_trusted_origin(request: Request) -> None:
 
 
 def get_optional_actor(request: Request, db: Annotated[Session, Depends(get_db)]) -> Actor | None:
-    token = request.cookies.get(SESSION_COOKIE)
+    settings = settings_of(request)
+    token = request.cookies.get(session_cookie_name(settings))
     if not token:
         return None
-    resolved = resolve_session(db, settings_of(request), token)
+    resolved = resolve_session(db, settings, token)
     if resolved is None:
         return None
     if request.method in UNSAFE_METHODS:
         supplied = request.headers.get(CSRF_HEADER, "")
         if not hmac.compare_digest(hash_token(supplied), resolved.csrf_token_hash):
             raise ApiError(403, "csrf_token_invalid", "Missing or invalid CSRF token.")
+    if resolved.needs_touch:
+        touch_session(request.app.state.engine, resolved.session_id)
     return Actor(resolved.account_id, resolved.display_name, resolved.session_id)
 
 

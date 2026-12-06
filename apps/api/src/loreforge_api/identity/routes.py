@@ -10,6 +10,7 @@ from loreforge_api import audit
 from loreforge_api.errors import ApiError
 from loreforge_api.identity.passwords import MAX_PASSWORD_LENGTH, PasswordService
 from loreforge_api.identity.service import (
+    account_id_for_email,
     authenticate,
     is_workspace_owner,
     issue_session,
@@ -21,11 +22,11 @@ from loreforge_api.identity.throttle import SlidingWindowLimiter
 from loreforge_api.identity.tokens import derive_csrf_token
 from loreforge_api.schemas import StrictRequest
 from loreforge_api.security import (
-    SESSION_COOKIE,
     CurrentActor,
     DbSession,
     client_ip,
     request_id,
+    session_cookie_name,
     settings_of,
 )
 
@@ -66,7 +67,7 @@ def limiters_of(request: Request) -> dict[str, SlidingWindowLimiter]:
 def set_session_cookie(request: Request, response: Response, token: str) -> None:
     settings = settings_of(request)
     response.set_cookie(
-        SESSION_COOKIE,
+        session_cookie_name(settings),
         token,
         max_age=settings.session_absolute_hours * 3600,
         path="/",
@@ -77,11 +78,12 @@ def set_session_cookie(request: Request, response: Response, token: str) -> None
 
 
 def clear_session_cookie(request: Request, response: Response) -> None:
+    settings = settings_of(request)
     response.delete_cookie(
-        SESSION_COOKIE,
+        session_cookie_name(settings),
         path="/",
         httponly=True,
-        secure=settings_of(request).cookie_secure,
+        secure=settings.cookie_secure,
         samesite="lax",
     )
 
@@ -98,19 +100,39 @@ def login(
     passwords: Annotated[PasswordService, Depends(passwords_of)],
 ) -> LoginResponse:
     limiters = limiters_of(request)
-    email_key = f"email:{normalize_email(body.email)}"
-    ip_key = f"ip:{client_ip(request)}"
-    if limiters["login_email"].blocked(email_key) or limiters["login_ip"].blocked(ip_key):
-        raise _TOO_MANY
+    email = normalize_email(body.email)
+    ip = client_ip(request)
+    # Failure budgets: strict per (e-mail, client) so a stranger cannot cheaply lock an
+    # owner out; looser per e-mail and per client caps bound distributed guessing.
+    slots = [
+        (limiters["login_email_client"], f"{email}|{ip}"),
+        (limiters["login_email"], email),
+        (limiters["login_ip"], ip),
+    ]
+    taken: list[tuple[SlidingWindowLimiter, str]] = []
+    for limiter, key in slots:  # take slots *before* verifying: atomic under concurrency
+        if not limiter.acquire(key):
+            for held, held_key in taken:
+                held.refund(held_key)
+            raise _TOO_MANY
+        taken.append((limiter, key))
+
     account = authenticate(db, passwords, body.email, body.password)
-    if account is None:
-        limiters["login_email"].record(email_key)
-        limiters["login_ip"].record(ip_key)
-        audit.record(db, "auth.login_failed", actor_account_id=None, request_id=request_id(request))
+    if account is None:  # the taken slots stay consumed: this was a failure
+        audit.record(
+            db,
+            "auth.login_failed",
+            actor_account_id=None,
+            request_id=request_id(request),
+            target_type="account",
+            target_id=account_id_for_email(db, body.email),
+        )
         db.commit()
         raise ApiError(401, "invalid_credentials", "The e-mail or password is incorrect.")
+    for held, held_key in taken:  # successes do not count against the budgets
+        held.refund(held_key)
 
-    previous = request.cookies.get(SESSION_COOKIE)
+    previous = request.cookies.get(session_cookie_name(settings_of(request)))
     if previous:  # rotate: a browser holds at most one live session from this flow
         revoke_session_by_token(db, previous)
     issued = issue_session(db, settings_of(request), account.id)
@@ -149,7 +171,7 @@ def logout(request: Request, actor: CurrentActor, db: DbSession) -> Response:
 
 @router.get("/me")
 def me(request: Request, actor: CurrentActor, db: DbSession) -> MeResponse:
-    token = request.cookies[SESSION_COOKIE]  # present: get_actor resolved it
+    token = request.cookies[session_cookie_name(settings_of(request))]  # get_actor found it
     return MeResponse(
         account=AccountView(id=actor.account_id, display_name=actor.display_name),
         is_workspace_owner=is_workspace_owner(db, actor.account_id),

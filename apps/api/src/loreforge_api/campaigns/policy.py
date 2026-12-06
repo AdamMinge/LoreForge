@@ -26,7 +26,7 @@ class CampaignRole(StrEnum):
 class CampaignAction(StrEnum):
     VIEW = "campaign.view"  # GM: full view; player: published projection only
     MANAGE_MEMBERS = "members.manage"
-    CREATE_INVITATION = "invitation.create"
+    MANAGE_INVITATIONS = "invitations.manage"
     MANAGE_CHARACTERS = "characters.manage"
     VIEW_OWN_CHARACTERS = "characters.view_own"
 

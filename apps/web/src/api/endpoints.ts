@@ -21,6 +21,18 @@ export const endpoints = {
       `/campaigns/${id(campaignId)}/members/${id(membershipId)}/revoke`,
       { method: "POST" },
     ),
+  reinstateMember: (campaignId: string, membershipId: string) =>
+    api<Schemas["MemberView"]>(
+      `/campaigns/${id(campaignId)}/members/${id(membershipId)}/reinstate`,
+      { method: "POST" },
+    ),
+  invitations: (campaignId: string) =>
+    api<Schemas["InvitationView"][]>(`/campaigns/${id(campaignId)}/invitations`),
+  revokeInvitation: (campaignId: string, invitationId: string) =>
+    api<Schemas["InvitationView"]>(
+      `/campaigns/${id(campaignId)}/invitations/${id(invitationId)}/revoke`,
+      { method: "POST" },
+    ),
   createInvitation: (campaignId: string, body: Schemas["CreateInvitationRequest"] = {}) =>
     api<Schemas["InvitationCreated"]>(`/campaigns/${id(campaignId)}/invitations`, {
       method: "POST",

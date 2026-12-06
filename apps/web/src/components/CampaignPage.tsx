@@ -57,18 +57,21 @@ function PlayerCampaignPanel({ campaignId }: { campaignId: string }) {
 function GmCampaignPanel({ campaign }: { campaign: Schemas["GmCampaignView"] }) {
   const [members, setMembers] = useState<Schemas["MemberView"][]>([]);
   const [characters, setCharacters] = useState<CharacterView[]>([]);
+  const [invitations, setInvitations] = useState<Schemas["InvitationView"][]>([]);
   const [inviteUrl, setInviteUrl] = useState<string | null>(null);
   const [characterName, setCharacterName] = useState("");
   const [error, setError] = useState<unknown>(null);
 
   const reload = useCallback(async () => {
     try {
-      const [m, c] = await Promise.all([
+      const [m, c, i] = await Promise.all([
         endpoints.members(campaign.id),
         endpoints.characters(campaign.id),
+        endpoints.invitations(campaign.id),
       ]);
       setMembers(m);
       setCharacters(c);
+      setInvitations(i);
       setError(null);
     } catch (err) {
       setError(err);
@@ -125,6 +128,15 @@ function GmCampaignPanel({ campaign }: { campaign: Schemas["GmCampaignView"] }) 
                 Revoke
               </button>
             )}
+            {m.status === "revoked" && (
+              <button
+                type="button"
+                aria-label={`Reinstate ${m.display_name}`}
+                onClick={() => run(() => endpoints.reinstateMember(campaign.id, m.membership_id))}
+              >
+                Reinstate
+              </button>
+            )}
           </li>
         ))}
       </ul>
@@ -134,6 +146,23 @@ function GmCampaignPanel({ campaign }: { campaign: Schemas["GmCampaignView"] }) 
           Send this single-use link to one player (it is shown only once): <code>{inviteUrl}</code>
         </p>
       )}
+      <h4>Invitations</h4>
+      <ul aria-label="Invitations">
+        {invitations.map((i, index) => (
+          <li key={i.id}>
+            Invitation {index + 1} ({i.status}, expires {new Date(i.expires_at).toLocaleString()})
+            {i.status === "pending" && (
+              <button
+                type="button"
+                aria-label={`Revoke invitation ${index + 1}`}
+                onClick={() => run(() => endpoints.revokeInvitation(campaign.id, i.id))}
+              >
+                Revoke
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
 
       <h3>Characters</h3>
       <ul aria-label="Characters">

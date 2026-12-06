@@ -43,7 +43,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.engine = engine
     app.state.passwords = PasswordService(settings.password_hash_profile)
     app.state.limiters = {
-        "login_email": SlidingWindowLimiter(5, _FIFTEEN_MINUTES),
+        "login_email_client": SlidingWindowLimiter(5, _FIFTEEN_MINUTES),
+        "login_email": SlidingWindowLimiter(50, _FIFTEEN_MINUTES),
         "login_ip": SlidingWindowLimiter(30, _FIFTEEN_MINUTES),
         "redeem_ip": SlidingWindowLimiter(10, _FIFTEEN_MINUTES),
     }

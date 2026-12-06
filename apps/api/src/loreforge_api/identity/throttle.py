@@ -31,17 +31,29 @@ class SlidingWindowLimiter:
             del self._events[key]
         return events
 
-    def blocked(self, key: str) -> bool:
-        with self._lock:
-            return len(self._prune(key, self._clock())) >= self.limit
-
-    def record(self, key: str) -> None:
+    def acquire(self, key: str) -> bool:
+        """Atomically takes one slot for ``key``; False (and nothing recorded) if full."""
         with self._lock:
             now = self._clock()
-            if len(self._events) >= _MAX_KEYS:
-                for stale in list(self._events):
-                    self._prune(stale, now)
-                if len(self._events) >= _MAX_KEYS:  # still full: drop the oldest keys
-                    for oldest in list(self._events)[: _MAX_KEYS // 10]:
-                        del self._events[oldest]
+            if len(self._prune(key, now)) >= self.limit:
+                return False
+            if key not in self._events and len(self._events) >= _MAX_KEYS:
+                self._evict(now)
             self._events.setdefault(key, deque()).append(now)
+            return True
+
+    def refund(self, key: str) -> None:
+        """Returns the most recent slot (e.g. the attempt succeeded and should not count)."""
+        with self._lock:
+            events = self._events.get(key)
+            if events:
+                events.pop()
+                if not events:
+                    del self._events[key]
+
+    def _evict(self, now: float) -> None:
+        for stale in list(self._events):
+            self._prune(stale, now)
+        if len(self._events) >= _MAX_KEYS:  # still full: drop the oldest keys
+            for oldest in list(self._events)[: _MAX_KEYS // 10]:
+                del self._events[oldest]

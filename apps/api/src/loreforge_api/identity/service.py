@@ -5,7 +5,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import exists, select, update
+from sqlalchemy import Engine, exists, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -107,6 +107,7 @@ class ResolvedSession:
     account_id: uuid.UUID
     display_name: str
     csrf_token_hash: bytes
+    needs_touch: bool  # last_seen_at is older than the refresh resolution
 
 
 def issue_session(
@@ -131,7 +132,10 @@ def issue_session(
 def resolve_session(
     db: Session, settings: Settings, token: str, now: datetime | None = None
 ) -> ResolvedSession | None:
-    """Current session for a cookie token, or None if unknown/expired/idle/revoked/disabled."""
+    """Current session for a cookie token, or None if unknown/expired/idle/revoked/disabled.
+
+    Read-only: never flushes or commits the caller's session.
+    """
     now = now or datetime.now(UTC)
     row = db.execute(
         select(AuthSession, Account)
@@ -149,10 +153,23 @@ def resolve_session(
         or account.status != "active"
     ):
         return None
-    if now - session.last_seen_at >= _LAST_SEEN_RESOLUTION:
-        session.last_seen_at = now
-        db.commit()
-    return ResolvedSession(session.id, account.id, account.display_name, session.csrf_token_hash)
+    return ResolvedSession(
+        session.id,
+        account.id,
+        account.display_name,
+        session.csrf_token_hash,
+        needs_touch=now - session.last_seen_at >= _LAST_SEEN_RESOLUTION,
+    )
+
+
+def touch_session(engine: Engine, session_id: uuid.UUID, now: datetime | None = None) -> None:
+    """Refreshes ``last_seen_at`` on its own connection, never committing request work."""
+    with engine.begin() as conn:
+        conn.execute(
+            update(AuthSession)
+            .where(AuthSession.id == session_id)
+            .values(last_seen_at=now or datetime.now(UTC))
+        )
 
 
 def revoke_session_by_token(db: Session, token: str, now: datetime | None = None) -> None:
@@ -169,6 +186,10 @@ def revoke_session(db: Session, session_id: uuid.UUID, now: datetime | None = No
         .where(AuthSession.id == session_id, AuthSession.revoked_at.is_(None))
         .values(revoked_at=now or datetime.now(UTC))
     )
+
+
+def account_id_for_email(db: Session, email: str) -> uuid.UUID | None:
+    return db.scalar(select(Account.id).where(Account.email_normalized == normalize_email(email)))
 
 
 def is_workspace_owner(db: Session, account_id: uuid.UUID) -> bool:
