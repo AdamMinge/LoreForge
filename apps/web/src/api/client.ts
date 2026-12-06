@@ -30,26 +30,40 @@ export function setCsrfToken(token: string | null): void {
   csrfToken = token;
 }
 
-type RequestOptions = { method?: "GET" | "POST"; body?: unknown };
+type RequestOptions = {
+  method?: "GET" | "POST" | "PATCH";
+  body?: unknown;
+  /** Raw (non-JSON) request body, e.g. an image file. */
+  raw?: { data: Blob; contentType: string };
+  headers?: Record<string, string>;
+};
 
-export async function api<T>(path: string, options: RequestOptions = {}): Promise<T> {
+async function send(path: string, options: RequestOptions): Promise<Response> {
   const method = options.method ?? "GET";
-  const headers: Record<string, string> = { Accept: "application/json" };
-  if (options.body !== undefined) headers["Content-Type"] = "application/json";
+  const headers: Record<string, string> = { Accept: "application/json", ...options.headers };
+  let body: BodyInit | undefined;
+  if (options.raw) {
+    headers["Content-Type"] = options.raw.contentType;
+    body = options.raw.data;
+  } else if (options.body !== undefined) {
+    headers["Content-Type"] = "application/json";
+    body = JSON.stringify(options.body);
+  }
   if (method !== "GET" && csrfToken) headers["X-CSRF-Token"] = csrfToken;
-
-  let response: Response;
   try {
-    response = await fetch(`/api/v1${path}`, {
+    return await fetch(`/api/v1${path}`, {
       method,
       headers,
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      body,
       credentials: "same-origin",
       cache: "no-store",
     });
   } catch {
     throw new NetworkError();
   }
+}
+
+async function parse<T>(response: Response): Promise<T> {
   if (response.status === 204) return undefined as T;
   const data: unknown = await response.json().catch(() => null);
   if (!response.ok) {
@@ -63,4 +77,18 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
     );
   }
   return data as T;
+}
+
+export async function api<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  return parse<T>(await send(path, options));
+}
+
+export type Conditional<T> = { changed: false } | { changed: true; etag: string | null; data: T };
+
+/** GET with If-None-Match: resolves to `{changed: false}` on 304 Not Modified. */
+export async function getIfChanged<T>(path: string, etag: string | null): Promise<Conditional<T>> {
+  const response = await send(path, { headers: etag ? { "If-None-Match": etag } : {} });
+  if (response.status === 304) return { changed: false };
+  const data = await parse<T>(response);
+  return { changed: true, etag: response.headers.get("ETag"), data };
 }

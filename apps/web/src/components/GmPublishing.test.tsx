@@ -1,0 +1,156 @@
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, vi } from "vitest";
+import { json, mockApi } from "../test-utils";
+import { GmPublishing } from "./GmPublishing";
+
+const CID = "11111111-1111-1111-1111-111111111111";
+const BASE = `/api/v1/campaigns/${CID}`;
+const entry = {
+  id: "e1",
+  title: "Old Mill",
+  summary: "A ruined mill",
+  body: "Avoid at night",
+  gm_secret: "SECRET vampire",
+  revision: 2,
+  updated_at: "2026-12-07T10:00:00Z",
+};
+const members = [
+  { membership_id: "m1", account_id: "a1", display_name: "Alice", status: "active" as const },
+  { membership_id: "m2", account_id: "a2", display_name: "Bob", status: "active" as const },
+];
+const publication = {
+  id: "p1",
+  source_id: "e1",
+  source_title: "Old Mill",
+  source_revision: 1,
+  stale: true,
+  status: "published",
+  audience: "selected",
+  membership_ids: ["m1"],
+  fields: ["summary"],
+  asset_id: null,
+  revision: 3,
+  published_at: "2026-12-07T09:00:00Z",
+  player_view: { title: "Old Mill", summary: "old summary", body: null, has_asset: false },
+};
+
+afterEach(() => vi.unstubAllGlobals());
+
+function routes(extra: Record<string, (body: unknown) => Response> = {}) {
+  return mockApi({
+    [`GET ${BASE}/lore`]: () => json(200, [entry]),
+    [`GET ${BASE}/publications`]: () => json(200, [publication]),
+    [`GET ${BASE}/assets`]: () => json(200, []),
+    ...extra,
+  });
+}
+
+test("preview shows the server's exact player view, never the GM secret", async () => {
+  const calls = routes({
+    [`POST ${BASE}/publications/preview`]: () =>
+      json(200, { title: "Old Mill", summary: "A ruined mill", body: null, has_asset: false }),
+    [`POST ${BASE}/publications`]: () => json(201, publication),
+  });
+  render(<GmPublishing campaignId={CID} members={members} />);
+  const lore = await screen.findByRole("list", { name: "Lore entries" });
+  await userEvent.click(within(lore).getByRole("button", { name: "Publish Old Mill" }));
+  const form = screen.getByRole("form", { name: "Publish Old Mill" });
+  await userEvent.click(within(form).getByLabelText("Include summary"));
+  await userEvent.click(within(form).getByLabelText("Selected players"));
+  await userEvent.click(within(form).getByLabelText("Alice"));
+  await userEvent.click(within(form).getByRole("button", { name: "Preview" }));
+
+  const preview = await screen.findByRole("region", { name: "Player preview" });
+  expect(preview).toHaveTextContent("A ruined mill");
+  expect(preview).not.toHaveTextContent("SECRET");
+  const sent = calls.find((c) => c.url.endsWith("/publications/preview"))!.body;
+  expect(sent).toEqual({
+    source_id: "e1",
+    fields: ["summary"],
+    audience: "selected",
+    membership_ids: ["m1"],
+    asset_id: null,
+  });
+
+  await userEvent.click(within(form).getByRole("button", { name: "Publish" }));
+  const publish = calls.find((c) => c.method === "POST" && c.url === `${BASE}/publications`);
+  expect(publish?.body).toEqual(sent);
+});
+
+test("stale publications are flagged and can be republished or unpublished", async () => {
+  const calls = routes({
+    [`POST ${BASE}/publications/p1/republish`]: () =>
+      json(200, { ...publication, stale: false, revision: 4 }),
+    [`POST ${BASE}/publications/p1/unpublish`]: () =>
+      json(200, { ...publication, status: "unpublished", revision: 4 }),
+  });
+  render(<GmPublishing campaignId={CID} members={members} />);
+  const list = await screen.findByRole("list", { name: "Publications" });
+  expect(within(list).getByText(/source changed since publishing/i)).toBeInTheDocument();
+  expect(within(list).getByText(/Alice/)).toBeInTheDocument();
+
+  await userEvent.click(within(list).getByRole("button", { name: "Republish Old Mill" }));
+  expect(calls.find((c) => c.url.endsWith("/p1/republish"))?.body).toEqual({
+    expected_revision: 3,
+    fields: ["summary"],
+    audience: "selected",
+    membership_ids: ["m1"],
+    asset_id: null,
+  });
+  await userEvent.click(within(list).getByRole("button", { name: "Unpublish Old Mill" }));
+  expect(calls.find((c) => c.url.endsWith("/p1/unpublish"))?.body).toEqual({
+    expected_revision: 3,
+  });
+});
+
+test("GM can create and edit lore with the expected revision", async () => {
+  const calls = routes({
+    [`POST ${BASE}/lore`]: () => json(201, { ...entry, id: "e2", title: "River" }),
+    [`PATCH ${BASE}/lore/e1`]: () => json(200, { ...entry, revision: 3 }),
+  });
+  render(<GmPublishing campaignId={CID} members={members} />);
+  const create = await screen.findByRole("form", { name: "New lore entry" });
+  await userEvent.type(within(create).getByLabelText("Title"), "River");
+  await userEvent.type(within(create).getByLabelText("GM secret (never published)"), "hidden");
+  await userEvent.click(within(create).getByRole("button", { name: "Add lore entry" }));
+  expect(calls.find((c) => c.method === "POST" && c.url === `${BASE}/lore`)?.body).toMatchObject({
+    title: "River",
+    gm_secret: "hidden",
+  });
+
+  const lore = screen.getByRole("list", { name: "Lore entries" });
+  await userEvent.click(within(lore).getByRole("button", { name: "Edit Old Mill" }));
+  const edit = screen.getByRole("form", { name: "Edit Old Mill" });
+  const summary = within(edit).getByLabelText("Summary");
+  await userEvent.clear(summary);
+  await userEvent.type(summary, "New summary");
+  await userEvent.click(within(edit).getByRole("button", { name: "Save" }));
+  expect(calls.find((c) => c.method === "PATCH")?.body).toMatchObject({
+    expected_revision: 2,
+    summary: "New summary",
+  });
+});
+
+test("image upload sends the raw file with its type", async () => {
+  const calls = routes({
+    [`POST ${BASE}/assets?label=Map`]: () =>
+      json(201, {
+        id: "as1",
+        label: "Map",
+        media_type: "image/png",
+        byte_size: 10,
+        width: 1,
+        height: 1,
+        created_at: "2026-12-07T10:00:00Z",
+      }),
+  });
+  render(<GmPublishing campaignId={CID} members={members} />);
+  const form = await screen.findByRole("form", { name: "Upload image" });
+  await userEvent.type(within(form).getByLabelText("Image label"), "Map");
+  const file = new File([new Uint8Array([137, 80, 78, 71])], "map.png", { type: "image/png" });
+  await userEvent.upload(within(form).getByLabelText("Image file"), file);
+  await userEvent.click(within(form).getByRole("button", { name: "Upload" }));
+  const upload = calls.find((c) => c.url.includes("/assets?label="));
+  expect(upload?.headers["Content-Type"]).toBe("image/png");
+});

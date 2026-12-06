@@ -2,15 +2,19 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import type { Schemas } from "../api/client";
 import { endpoints, type CampaignView, type CharacterView } from "../api/endpoints";
 import { ErrorMessage } from "./ErrorMessage";
+import { GmPublishing } from "./GmPublishing";
+import { Handouts } from "./Handouts";
 
 export function CampaignPage({ campaignId }: { campaignId: string }) {
   const [campaign, setCampaign] = useState<CampaignView | null>(null);
   const [error, setError] = useState<unknown>(null);
+  const [revoked, setRevoked] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     setCampaign(null);
     setError(null);
+    setRevoked(false);
     endpoints.campaign(campaignId).then(
       (result) => !cancelled && setCampaign(result),
       (err: unknown) => !cancelled && setError(err),
@@ -20,6 +24,7 @@ export function CampaignPage({ campaignId }: { campaignId: string }) {
     };
   }, [campaignId]);
 
+  if (revoked) return <p role="alert">You no longer have access to this campaign.</p>;
   if (error) return <ErrorMessage error={error} />;
   if (!campaign) return <p>Loading…</p>;
   return (
@@ -28,13 +33,14 @@ export function CampaignPage({ campaignId }: { campaignId: string }) {
       {campaign.role === "gm" ? (
         <GmCampaignPanel campaign={campaign} />
       ) : (
-        <PlayerCampaignPanel campaignId={campaign.id} />
+        <PlayerCampaignPanel campaignId={campaign.id} onRevoked={() => setRevoked(true)} />
       )}
     </section>
   );
 }
 
-function PlayerCampaignPanel({ campaignId }: { campaignId: string }) {
+function PlayerCampaignPanel(props: { campaignId: string; onRevoked: () => void }) {
+  const { campaignId } = props;
   const [characters, setCharacters] = useState<CharacterView[] | null>(null);
   const [error, setError] = useState<unknown>(null);
 
@@ -50,6 +56,7 @@ function PlayerCampaignPanel({ campaignId }: { campaignId: string }) {
       <ul aria-label="Your characters">
         {characters?.map((c) => <li key={c.id}>{c.name}</li>)}
       </ul>
+      <Handouts campaignId={campaignId} onRevoked={props.onRevoked} />
     </>
   );
 }
@@ -193,6 +200,9 @@ function GmCampaignPanel({ campaign }: { campaign: Schemas["GmCampaignView"] }) 
           </li>
         ))}
       </ul>
+      <GmPublishing campaignId={campaign.id} members={members} />
+
+      <h3>Characters (spike)</h3>
       <form onSubmit={createCharacter} aria-label="New character">
         <label>
           New character name

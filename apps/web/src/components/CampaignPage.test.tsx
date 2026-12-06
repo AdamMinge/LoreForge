@@ -8,17 +8,39 @@ const CID = "11111111-1111-1111-1111-111111111111";
 
 afterEach(() => vi.unstubAllGlobals());
 
+const gmPublishingRoutes = {
+  [`GET /api/v1/campaigns/${CID}/lore`]: () => json(200, []),
+  [`GET /api/v1/campaigns/${CID}/publications`]: () => json(200, []),
+  [`GET /api/v1/campaigns/${CID}/assets`]: () => json(200, []),
+};
+
+test("player view is cleared when the feed reports lost access", async () => {
+  mockApi({
+    [`GET /api/v1/campaigns/${CID}`]: () => json(200, { role: "player", id: CID, name: "Campaign A" }),
+    [`GET /api/v1/campaigns/${CID}/characters`]: () => json(200, [{ id: "pc1", name: "PC-Alice" }]),
+    [`GET /api/v1/campaigns/${CID}/feed`]: () =>
+      json(404, { error: { code: "not_found", message: "The requested resource was not found.", request_id: "r" } }),
+  });
+  render(<CampaignPage campaignId={CID} />);
+  expect(await screen.findByText("You no longer have access to this campaign.")).toBeInTheDocument();
+  expect(screen.queryByText("PC-Alice")).not.toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "Campaign A" })).not.toBeInTheDocument();
+});
+
 test("player view shows only the projection and never calls GM endpoints", async () => {
   const calls = mockApi({
     [`GET /api/v1/campaigns/${CID}`]: () => json(200, { role: "player", id: CID, name: "Campaign A" }),
     [`GET /api/v1/campaigns/${CID}/characters`]: () => json(200, [{ id: "pc1", name: "PC-Alice" }]),
+    [`GET /api/v1/campaigns/${CID}/feed`]: () => json(200, { handouts: [] }),
   });
   render(<CampaignPage campaignId={CID} />);
   expect(await screen.findByText("PC-Alice")).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "Campaign A" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /invitation/i })).not.toBeInTheDocument();
   expect(screen.queryByText(/GM notes/i)).not.toBeInTheDocument();
-  expect(calls.some((c) => c.url.includes("/members"))).toBe(false);
+  expect(await screen.findByText(/Nothing has been shared/)).toBeInTheDocument();
+  const gmOnly = ["/members", "/lore", "/publications", "/assets", "/invitations"];
+  expect(calls.some((c) => gmOnly.some((path) => c.url.includes(path)))).toBe(false);
 });
 
 test("GM view lists members and can revoke one", async () => {
@@ -29,6 +51,7 @@ test("GM view lists members and can revoke one", async () => {
     [`GET /api/v1/campaigns/${CID}/members`]: () => json(200, [member]),
     [`GET /api/v1/campaigns/${CID}/characters`]: () => json(200, []),
     [`GET /api/v1/campaigns/${CID}/invitations`]: () => json(200, []),
+    ...gmPublishingRoutes,
     [`POST /api/v1/campaigns/${CID}/members/m1/revoke`]: () => json(200, { ...member, status: "revoked" }),
   });
   render(<CampaignPage campaignId={CID} />);
@@ -46,6 +69,7 @@ test("GM can create an invitation link that is shown once", async () => {
     [`GET /api/v1/campaigns/${CID}/members`]: () => json(200, []),
     [`GET /api/v1/campaigns/${CID}/characters`]: () => json(200, []),
     [`GET /api/v1/campaigns/${CID}/invitations`]: () => json(200, []),
+    ...gmPublishingRoutes,
     [`POST /api/v1/campaigns/${CID}/invitations`]: () =>
       json(201, { id: "i1", campaign_id: CID, token: "tok123", expires_at: "2030-01-01T00:00:00Z" }),
   });
@@ -63,6 +87,7 @@ test("GM can reinstate a revoked member", async () => {
     [`GET /api/v1/campaigns/${CID}/members`]: () => json(200, [member]),
     [`GET /api/v1/campaigns/${CID}/characters`]: () => json(200, []),
     [`GET /api/v1/campaigns/${CID}/invitations`]: () => json(200, []),
+    ...gmPublishingRoutes,
     [`POST /api/v1/campaigns/${CID}/members/m1/reinstate`]: () =>
       json(200, { ...member, status: "active" }),
   });
@@ -80,6 +105,7 @@ test("GM sees invitation statuses and can revoke only pending ones", async () =>
     [`GET /api/v1/campaigns/${CID}/members`]: () => json(200, []),
     [`GET /api/v1/campaigns/${CID}/characters`]: () => json(200, []),
     [`GET /api/v1/campaigns/${CID}/invitations`]: () => json(200, [pending, used]),
+    ...gmPublishingRoutes,
     [`POST /api/v1/campaigns/${CID}/invitations/i1/revoke`]: () =>
       json(200, { ...pending, status: "revoked" }),
   });
