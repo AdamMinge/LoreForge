@@ -18,3 +18,4 @@ class Settings(BaseSettings):
     database_url: SecretStr
     environment: Environment = "development"
     db_connect_timeout_seconds: int = Field(default=3, ge=1, le=30)
+    db_statement_timeout_ms: int = Field(default=15_000, ge=100, le=600_000)

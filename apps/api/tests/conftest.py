@@ -3,12 +3,18 @@ import uuid
 from collections.abc import Iterator
 
 import pytest
+from alembic import command
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, text
+from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.engine import make_url
+from sqlalchemy.orm import Session
 
 from loreforge_api.config import Settings
+from loreforge_api.db import make_engine
 from loreforge_api.main import create_app
+from loreforge_api.migrations_runtime import alembic_config
+
+TEST_ORIGIN = "http://testserver"
 
 
 @pytest.fixture
@@ -36,16 +42,80 @@ def admin_database_url() -> str:
     return url
 
 
+def _url_for(admin_database_url: str, name: str) -> str:
+    return make_url(admin_database_url).set(database=name).render_as_string(hide_password=False)
+
+
+def _create_database(admin_database_url: str, name: str, template: str | None = None) -> None:
+    admin = create_engine(admin_database_url, isolation_level="AUTOCOMMIT")
+    clause = f' TEMPLATE "{template}"' if template else ""
+    with admin.connect() as conn:
+        conn.execute(text(f'CREATE DATABASE "{name}"{clause}'))
+    admin.dispose()
+
+
+def _drop_database(admin_database_url: str, name: str) -> None:
+    admin = create_engine(admin_database_url, isolation_level="AUTOCOMMIT")
+    with admin.connect() as conn:
+        conn.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
+    admin.dispose()
+
+
 @pytest.fixture
 def empty_database_url(admin_database_url: str) -> Iterator[str]:
     """A freshly created, empty database, dropped after the test."""
     name = f"lf_test_{uuid.uuid4().hex[:12]}"
-    admin = create_engine(admin_database_url, isolation_level="AUTOCOMMIT")
-    with admin.connect() as conn:
-        conn.execute(text(f'CREATE DATABASE "{name}"'))
+    _create_database(admin_database_url, name)
     try:
-        yield make_url(admin_database_url).set(database=name).render_as_string(hide_password=False)
+        yield _url_for(admin_database_url, name)
     finally:
-        with admin.connect() as conn:
-            conn.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
-        admin.dispose()
+        _drop_database(admin_database_url, name)
+
+
+@pytest.fixture(scope="session")
+def migrated_template(admin_database_url: str) -> Iterator[str]:
+    """Name of a database migrated to head once per test session; used as a template."""
+    name = f"lf_tmpl_{uuid.uuid4().hex[:12]}"
+    _create_database(admin_database_url, name)
+    command.upgrade(alembic_config(_url_for(admin_database_url, name)), "head")
+    try:
+        yield name
+    finally:
+        _drop_database(admin_database_url, name)
+
+
+@pytest.fixture
+def database_url(admin_database_url: str, migrated_template: str) -> Iterator[str]:
+    """A fresh database at migration head (cloned from the template), dropped after the test."""
+    name = f"lf_test_{uuid.uuid4().hex[:12]}"
+    _create_database(admin_database_url, name, template=migrated_template)
+    try:
+        yield _url_for(admin_database_url, name)
+    finally:
+        _drop_database(admin_database_url, name)
+
+
+@pytest.fixture
+def db_settings(database_url: str) -> Settings:
+    return Settings(
+        database_url=database_url,
+        environment="test",
+        allowed_origins=[TEST_ORIGIN],
+        cookie_secure=False,
+        password_hash_profile="test_fast",
+    )
+
+
+@pytest.fixture
+def engine(db_settings: Settings) -> Iterator[Engine]:
+    eng = make_engine(db_settings)
+    try:
+        yield eng
+    finally:
+        eng.dispose()
+
+
+@pytest.fixture
+def db(engine: Engine) -> Iterator[Session]:
+    with Session(engine) as session:
+        yield session

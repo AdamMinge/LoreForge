@@ -1,4 +1,5 @@
 import logging
+import uuid
 
 import pytest
 from fastapi import FastAPI
@@ -29,12 +30,20 @@ class _Strict(BaseModel):
     name: str
 
 
+class _WithId(BaseModel):
+    id: uuid.UUID
+
+
 def _app_with_test_routes(settings: Settings) -> FastAPI:
     app = create_app(settings)
 
     @app.post("/api/v1/_test/echo")
     def echo(payload: _Strict) -> dict[str, str]:
         return {"name": payload.name}
+
+    @app.post("/api/v1/_test/with-id")
+    def with_id(payload: _WithId) -> dict[str, str]:
+        return {"id": str(payload.id)}
 
     @app.get("/api/v1/_test/boom")
     def boom() -> None:
@@ -76,3 +85,13 @@ def test_unhandled_error_is_generic_and_has_request_id(
     assert "secret-token-xyz" not in response.text
     assert "secret-token-xyz" not in caplog.text
     assert response.headers["x-request-id"] in caplog.text
+
+
+def test_validation_messages_never_echo_input_characters(settings: Settings) -> None:
+    client = TestClient(_app_with_test_routes(settings))
+    response = client.post("/api/v1/_test/with-id", json={"id": "secretTOKENvalue123"})
+    assert response.status_code == 422
+    assert "secret" not in response.text.lower()
+    assert "`s`" not in response.text
+    (field,) = response.json()["error"]["fields"]
+    assert field == {"loc": ["body", "id"], "type": "uuid_parsing", "message": "Invalid value."}

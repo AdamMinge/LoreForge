@@ -17,4 +17,6 @@ RUN uv sync --frozen --no-dev --no-editable
 RUN useradd --system --uid 10001 --no-create-home loreforge
 USER loreforge
 EXPOSE 8000
-CMD ["uvicorn", "loreforge_api.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
+# Access log disabled: request lines can carry query strings (tokens). Structured,
+# redacted request logging is part of P0-07.
+CMD ["uvicorn", "loreforge_api.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]

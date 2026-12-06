@@ -29,7 +29,7 @@ The repository contained only specifications. P0-01 needs a minimal, reproducibl
 **Cross-cutting conventions established in P0-01:**
 - The API is versioned under `/api/v1`. OpenAPI and docs are exposed only when `environment != production`.
 - Every HTTP response gets a server-generated `X-Request-ID` (client-supplied values are ignored) and `Cache-Control: no-store`.
-- Every error uses the same envelope, `{"error": {"code", "message", "request_id", "fields"?}}`. It never echoes submitted values or exception text.
+- Every error uses the same envelope, `{"error": {"code", "message", "request_id", "fields"?}}`. It never echoes exception text. Field errors carry `loc` and `type` plus a fixed server-authored message, never the library message, which can quote input.
 - Unhandled exceptions are contained in our middleware. Only the error type, request ID and code location are logged, never the exception message, so secrets in exception text don't reach default logs (SEC-10 groundwork).
 - `/api/v1/health` is liveness and makes no DB call. `/api/v1/ready` checks DB reachability and migration status (`current`, `pending` or `unknown_revision`) with a bounded connect timeout, and returns no driver detail.
 - The browser calls the API same-origin through relative `/api` URLs, with no secrets or server configuration in the bundle. In development Vite proxies `/api`.

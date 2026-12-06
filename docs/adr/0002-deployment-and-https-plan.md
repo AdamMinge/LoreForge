@@ -23,9 +23,10 @@ Player/GM browsers ──HTTPS──▶ reverse proxy (only service bound to a n
    - *A. Private overlay network* (e.g. WireGuard/Tailscale) or LAN with an internal CA. Nothing is publicly exposed. Each player device must trust the CA root, or the overlay's certificate feature is used.
    - *B. Public DNS name with ACME (Let's Encrypt).* Requires inbound 80/443 and a router/firewall config. The exposed surface is the proxy only.
 4. **Proxy trust.** uvicorn runs with `--proxy-headers --forwarded-allow-ips=<proxy address>` only, so client-supplied `X-Forwarded-*` from elsewhere is ignored. The API is never published on a host port in production.
-5. **Hardening at the proxy:** HSTS once HTTPS is verified, request body size limits aligned with upload limits, timeouts, no directory listing, and no static route to private assets (assets are served only through authorized API routes).
-6. **Configuration separation.** `LOREFORGE_ENVIRONMENT=production` disables the OpenAPI/docs routes. Production secrets come from a server-side env file or secret mechanism with restricted permissions, never from version control.
-7. **Development (current, P0-01).** Plain HTTP bound to `127.0.0.1` only (API and Vite dev server). It is not reachable from other devices and is not suitable for real players.
+5. **Operator endpoints.** Only `/api/v1/health` (liveness) may be routed publicly. `/api/v1/ready` discloses coarse migration state, so it stays reachable only on the internal network or host. (Added after the P0-01 review.)
+6. **Hardening at the proxy:** HSTS once HTTPS is verified, request body size limits aligned with upload limits, timeouts, no directory listing, and no static route to private assets (assets are served only through authorized API routes).
+7. **Configuration separation.** `LOREFORGE_ENVIRONMENT=production` disables the OpenAPI/docs routes. Production secrets come from a server-side env file or secret mechanism with restricted permissions, never from version control.
+8. **Development (current, P0-01).** Plain HTTP bound to `127.0.0.1` only (API and Vite dev server). It is not reachable from other devices and is not suitable for real players.
 
 ## Validation planned (P0-07)
 

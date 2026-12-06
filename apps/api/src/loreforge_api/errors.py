@@ -7,6 +7,8 @@ not be stored by shared caches). Errors use one envelope::
     {"error": {"code": str, "message": str, "request_id": str, "fields"?: [...]}}
 
 Error bodies never echo submitted values, exception messages or internal detail.
+Field errors carry the location (``loc``, which may name a client-supplied key),
+the validation ``type`` and a fixed server-authored message.
 """
 
 import logging
@@ -31,6 +33,17 @@ _HTTP_ERRORS: dict[int, tuple[str, str]] = {
     404: ("not_found", "The requested resource was not found."),
     405: ("method_not_allowed", "This method is not allowed for the resource."),
     409: ("conflict", "The request conflicts with the current state."),
+}
+
+
+# Fixed, server-authored field messages. Library messages (``msg``) are never
+# forwarded because they can quote parts of the submitted value.
+_FIELD_MESSAGES: dict[str, str] = {
+    "missing": "This field is required.",
+    "extra_forbidden": "This field is not allowed.",
+    "string_too_short": "The value is too short.",
+    "string_too_long": "The value is too long.",
+    "json_invalid": "The request body is not valid JSON.",
 }
 
 
@@ -124,7 +137,11 @@ async def _validation_exception_handler(request: Request, exc: Exception) -> JSO
     if not isinstance(exc, RequestValidationError):  # pragma: no cover - registration guard
         raise exc
     fields = [
-        {"loc": list(err.get("loc", ())), "type": err.get("type"), "message": err.get("msg")}
+        {
+            "loc": list(err.get("loc", ())),
+            "type": err.get("type"),
+            "message": _FIELD_MESSAGES.get(str(err.get("type")), "Invalid value."),
+        }
         for err in exc.errors()
     ]
     return error_response(

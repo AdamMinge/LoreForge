@@ -1,7 +1,9 @@
 import logging
+from pathlib import Path
 
 import pytest
 from alembic import command
+from alembic.config import Config
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
@@ -80,3 +82,39 @@ def test_ready_reports_unavailable_database_without_leaking_dsn(
     for leaked in ("sup3r-s3cret", "lf_user", "lf_private_db", "127.0.0.1"):
         assert leaked not in response.text
         assert leaked not in caplog.text
+
+
+def test_cli_config_upgrades_using_env_database_url(
+    empty_database_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The path used by the compose `migrate` service: alembic.ini + LOREFORGE_DATABASE_URL."""
+    monkeypatch.setenv("LOREFORGE_DATABASE_URL", empty_database_url)
+    ini = Path(__file__).resolve().parents[1] / "alembic.ini"
+    command.upgrade(Config(str(ini)), "head")
+    engine = make_engine(_settings(empty_database_url))
+    assert migration_status(engine) == "current"
+    engine.dispose()
+
+
+def test_connections_have_a_statement_timeout(empty_database_url: str) -> None:
+    engine = make_engine(_settings(empty_database_url))
+    with engine.connect() as conn:
+        assert conn.execute(text("SHOW statement_timeout")).scalar_one() == "15s"
+    engine.dispose()
+
+
+def test_ready_distinguishes_query_errors_from_unreachable_database(
+    empty_database_url: str,
+) -> None:
+    engine = make_engine(_settings(empty_database_url))
+    with engine.begin() as conn:
+        conn.execute(text("CREATE TABLE alembic_version (unexpected integer)"))
+    engine.dispose()
+    with TestClient(create_app(_settings(empty_database_url))) as client:
+        response = client.get("/api/v1/ready")
+    assert response.status_code == 503
+    assert response.json() == {
+        "status": "not_ready",
+        "checks": {"database": "error", "migrations": "unknown"},
+    }
+    assert "unexpected" not in response.text

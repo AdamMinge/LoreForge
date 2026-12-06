@@ -20,7 +20,7 @@ Plan: [phase-0-plan.md](phase-0-plan.md). Status values: not started / in progre
 |---|---|---|---|
 | SEC-08 | `test_health_has_request_id_and_no_store`, `test_ready_ok_after_upgrade` | `Cache-Control: no-store` on API responses | Player projections, downloads, notifications |
 | SEC-10 | `test_unhandled_error_is_generic_and_has_request_id`, `test_ready_reports_unavailable_database_without_leaking_dsn` | Exception text and DSN redacted from responses and logs | Tokens/passwords/prompts once those exist |
-| SEC-07 | `test_validation_error_is_structured_422` | Unexpected fields rejected; no value echo | CSRF, origins, HTML, uploads, rate limits |
+| SEC-07 | `test_validation_error_is_structured_422`, `test_validation_messages_never_echo_input_characters` | Unexpected fields rejected; fixed field messages (no input echo) | CSRF, origins, HTML, uploads, rate limits |
 
 ## Open decisions (need project owner / GM input)
 
@@ -28,8 +28,9 @@ Plan: [phase-0-plan.md](phase-0-plan.md). Status values: not started / in progre
 2. **AI provider** for the optional real-provider smoke test in P0-06. The mock provider is used until this is decided.
 3. **Backup target and recovery expectations** (RPO/RTO). Blocks the P0-08 schedule; the restore drill itself can proceed locally.
 4. **Supported desktop browsers/versions**, for P0-07.
-5. **Version control:** the project directory is not a git repository. Should it be initialized (and with which remote)? No commits have been made.
+5. **Version control remote:** a local git repository was initialized on 2026-12-06 for per-slice commits. No remote is configured and nothing is pushed.
 
 ## Log
 
+- 2026-12-06: P0-01 independently reviewed; 8 findings fixed or accepted (see evidence). Local git initialized. P0-02 plan written ([p0-02-plan.md](p0-02-plan.md)).
 - 2026-12-06: Repository inspected (spec-only, no code, no git). Phase 0 plan written. P0-01 implemented test-first and verified locally; ADR-0001 and ADR-0002 (proposed) recorded.
