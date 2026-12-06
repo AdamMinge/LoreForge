@@ -23,6 +23,8 @@ packages = ["src/loreforge_api"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
+# Deprecations triggered by our own code fail the suite.
+filterwarnings = ["error::DeprecationWarning:loreforge_api"]
 
 [tool.ruff]
 line-length = 100

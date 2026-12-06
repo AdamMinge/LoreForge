@@ -1,0 +1,79 @@
+"""Request authentication, CSRF and origin checks.
+
+* ``require_trusted_origin`` runs for every route (app-level dependency): unsafe
+  methods must carry an allowed ``Origin``.
+* ``get_actor`` / ``get_optional_actor`` resolve the server-side session from the
+  HttpOnly cookie and, for unsafe methods, require a matching ``X-CSRF-Token``.
+Identity always comes from the session, never from request data.
+"""
+
+import hmac
+import uuid
+from dataclasses import dataclass
+from typing import Annotated
+
+from fastapi import Depends, Request
+from sqlalchemy.orm import Session
+
+from loreforge_api.config import Settings
+from loreforge_api.db import get_db
+from loreforge_api.errors import ApiError
+from loreforge_api.identity.service import resolve_session
+from loreforge_api.identity.tokens import hash_token
+
+SESSION_COOKIE = "lf_session"
+CSRF_HEADER = "X-CSRF-Token"
+UNSAFE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+
+
+@dataclass(frozen=True)
+class Actor:
+    account_id: uuid.UUID
+    display_name: str
+    session_id: uuid.UUID
+
+
+def settings_of(request: Request) -> Settings:
+    settings: Settings = request.app.state.settings
+    return settings
+
+
+def require_trusted_origin(request: Request) -> None:
+    if request.method not in UNSAFE_METHODS:
+        return
+    origin = request.headers.get("origin")
+    if origin is None or origin not in settings_of(request).allowed_origins:
+        raise ApiError(403, "origin_rejected", "The request origin is not allowed.")
+
+
+def get_optional_actor(request: Request, db: Annotated[Session, Depends(get_db)]) -> Actor | None:
+    token = request.cookies.get(SESSION_COOKIE)
+    if not token:
+        return None
+    resolved = resolve_session(db, settings_of(request), token)
+    if resolved is None:
+        return None
+    if request.method in UNSAFE_METHODS:
+        supplied = request.headers.get(CSRF_HEADER, "")
+        if not hmac.compare_digest(hash_token(supplied), resolved.csrf_token_hash):
+            raise ApiError(403, "csrf_token_invalid", "Missing or invalid CSRF token.")
+    return Actor(resolved.account_id, resolved.display_name, resolved.session_id)
+
+
+def get_actor(actor: Annotated[Actor | None, Depends(get_optional_actor)]) -> Actor:
+    if actor is None:
+        raise ApiError(401, "unauthenticated", "Authentication is required.")
+    return actor
+
+
+CurrentActor = Annotated[Actor, Depends(get_actor)]
+OptionalActor = Annotated[Actor | None, Depends(get_optional_actor)]
+DbSession = Annotated[Session, Depends(get_db)]
+
+
+def request_id(request: Request) -> str:
+    return str(request.state.request_id)
+
+
+def client_ip(request: Request) -> str:
+    return request.client.host if request.client else "unknown"

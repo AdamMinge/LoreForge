@@ -33,6 +33,7 @@ _HTTP_ERRORS: dict[int, tuple[str, str]] = {
     404: ("not_found", "The requested resource was not found."),
     405: ("method_not_allowed", "This method is not allowed for the resource."),
     409: ("conflict", "The request conflicts with the current state."),
+    429: ("rate_limited", "Too many attempts. Try again later."),
 }
 
 
@@ -45,6 +46,23 @@ _FIELD_MESSAGES: dict[str, str] = {
     "string_too_long": "The value is too long.",
     "json_invalid": "The request body is not valid JSON.",
 }
+
+
+class ApiError(Exception):
+    """A deliberate, client-safe error. ``message`` must not contain private data."""
+
+    def __init__(
+        self,
+        status_code: int,
+        code: str,
+        message: str,
+        headers: dict[str, str] | None = None,
+    ) -> None:
+        super().__init__(code)
+        self.status_code = status_code
+        self.code = code
+        self.message = message
+        self.headers = headers or {}
 
 
 def _security_headers(request_id: str) -> dict[str, str]:
@@ -149,7 +167,16 @@ async def _validation_exception_handler(request: Request, exc: Exception) -> JSO
     )
 
 
+async def _api_error_handler(request: Request, exc: Exception) -> JSONResponse:
+    if not isinstance(exc, ApiError):  # pragma: no cover - registration guard
+        raise exc
+    response = error_response(exc.status_code, exc.code, exc.message, _request_id(request))
+    response.headers.update(exc.headers)
+    return response
+
+
 def install_error_handling(app: FastAPI) -> None:
     app.add_middleware(RequestContextMiddleware)
     app.add_exception_handler(StarletteHTTPException, _http_exception_handler)
     app.add_exception_handler(RequestValidationError, _validation_exception_handler)
+    app.add_exception_handler(ApiError, _api_error_handler)

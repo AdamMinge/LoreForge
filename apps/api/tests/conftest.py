@@ -13,21 +13,23 @@ from loreforge_api.config import Settings
 from loreforge_api.db import make_engine
 from loreforge_api.main import create_app
 from loreforge_api.migrations_runtime import alembic_config
-
-TEST_ORIGIN = "http://testserver"
+from tests.helpers import TEST_ORIGIN
 
 
 @pytest.fixture
 def settings() -> Settings:
     # Unreachable placeholder; tests using this fixture must not touch the database.
     return Settings(
-        database_url="postgresql+psycopg://nobody:unused@127.0.0.1:1/none", environment="test"
+        database_url="postgresql+psycopg://nobody:unused@127.0.0.1:1/none",
+        environment="test",
+        allowed_origins=[TEST_ORIGIN],
+        password_hash_profile="test_fast",
     )
 
 
 @pytest.fixture
 def client(settings: Settings) -> TestClient:
-    return TestClient(create_app(settings))
+    return TestClient(create_app(settings), headers={"Origin": TEST_ORIGIN})
 
 
 @pytest.fixture(scope="session")

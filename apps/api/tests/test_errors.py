@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict
 
 from loreforge_api.config import Settings
 from loreforge_api.main import create_app
+from tests.helpers import TEST_ORIGIN
 
 
 def test_unknown_route_returns_structured_404(client: TestClient) -> None:
@@ -53,7 +54,7 @@ def _app_with_test_routes(settings: Settings) -> FastAPI:
 
 
 def test_validation_error_is_structured_422(settings: Settings) -> None:
-    client = TestClient(_app_with_test_routes(settings))
+    client = TestClient(_app_with_test_routes(settings), headers={"Origin": TEST_ORIGIN})
     response = client.post("/api/v1/_test/echo", json={"name": "a", "role": "gm"})
     assert response.status_code == 422
     body = response.json()
@@ -88,7 +89,7 @@ def test_unhandled_error_is_generic_and_has_request_id(
 
 
 def test_validation_messages_never_echo_input_characters(settings: Settings) -> None:
-    client = TestClient(_app_with_test_routes(settings))
+    client = TestClient(_app_with_test_routes(settings), headers={"Origin": TEST_ORIGIN})
     response = client.post("/api/v1/_test/with-id", json={"id": "secretTOKENvalue123"})
     assert response.status_code == 422
     assert "secret" not in response.text.lower()

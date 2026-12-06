@@ -3,12 +3,18 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 
 from loreforge_api import health
 from loreforge_api.config import Settings
 from loreforge_api.db import make_engine
 from loreforge_api.errors import install_error_handling
+from loreforge_api.identity import routes as identity_routes
+from loreforge_api.identity.passwords import PasswordService
+from loreforge_api.identity.throttle import SlidingWindowLimiter
+from loreforge_api.security import require_trusted_origin
+
+_FIFTEEN_MINUTES = 15 * 60
 
 API_PREFIX = "/api/v1"
 
@@ -30,9 +36,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         docs_url=f"{API_PREFIX}/docs" if expose_docs else None,
         redoc_url=None,
         lifespan=lifespan,
+        dependencies=[Depends(require_trusted_origin)],
     )
     app.state.settings = settings
     app.state.engine = engine
+    app.state.passwords = PasswordService(settings.password_hash_profile)
+    app.state.limiters = {
+        "login_email": SlidingWindowLimiter(5, _FIFTEEN_MINUTES),
+        "login_ip": SlidingWindowLimiter(30, _FIFTEEN_MINUTES),
+        "redeem_ip": SlidingWindowLimiter(10, _FIFTEEN_MINUTES),
+    }
     install_error_handling(app)
     app.include_router(health.router, prefix=API_PREFIX)
+    app.include_router(identity_routes.router, prefix=API_PREFIX)
     return app
