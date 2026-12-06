@@ -309,6 +309,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/campaigns/{campaign_id}/lore/changesets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply Changeset
+         * @description Several entry updates committed atomically (all or nothing).
+         */
+        post: operations["apply_changeset_api_v1_campaigns__campaign_id__lore_changesets_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/campaigns/{campaign_id}/lore/relations": {
         parameters: {
             query?: never;
@@ -702,6 +722,34 @@ export interface components {
             expected_revision: number;
             /** Membership Ids */
             membership_ids?: string[];
+        };
+        /** ChangeSetOperation */
+        ChangeSetOperation: {
+            /** Body */
+            body?: string | null;
+            /**
+             * Entry Id
+             * Format: uuid
+             */
+            entry_id: string;
+            /** Expected Revision */
+            expected_revision: number;
+            /** Gm Secret */
+            gm_secret?: string | null;
+            /** Summary */
+            summary?: string | null;
+            /** Title */
+            title?: string | null;
+        };
+        /** ChangeSetRequest */
+        ChangeSetRequest: {
+            /** Operations */
+            operations: components["schemas"]["ChangeSetOperation"][];
+        };
+        /** ChangeSetResult */
+        ChangeSetResult: {
+            /** Entries */
+            entries: components["schemas"]["GmLoreEntryView"][];
         };
         /** CreateCampaignRequest */
         CreateCampaignRequest: {
@@ -1994,6 +2042,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GmLoreEntryView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    apply_changeset_api_v1_campaigns__campaign_id__lore_changesets_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeSetRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeSetResult"];
                 };
             };
             /** @description Validation Error */

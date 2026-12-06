@@ -257,3 +257,88 @@ def list_relations(db: Session, access: CampaignAccess) -> list[LoreRelation]:
             .order_by(LoreRelation.created_at, LoreRelation.id)
         )
     )
+
+
+def _changeset_error(
+    status: int, code: str, message: str, index: int, field: str, field_message: str
+) -> ApiError:
+    """Identifies the failing operation by index only (no titles or content)."""
+    return ApiError(
+        status,
+        code,
+        message,
+        fields=[
+            {"loc": ["body", "operations", index, field], "type": code, "message": field_message}
+        ],
+    )
+
+
+def apply_changeset(
+    db: Session,
+    access: CampaignAccess,
+    actor: uuid.UUID,
+    operations: list[tuple[uuid.UUID, int, dict[str, str]]],
+    *,
+    operation: uuid.UUID | None,
+    request_id: str | None,
+) -> list[LoreEntry]:
+    """All-or-nothing: validates every target and revision under row locks, then applies.
+
+    Locks are taken in entry-ID order whatever the request order, so overlapping change
+    sets cannot deadlock. Any failure raises before (or rolls back) every change.
+    """
+    authorize(access, CampaignAction.MANAGE_LORE)
+    seen: set[uuid.UUID] = set()
+    for index, (entry_id, _, _) in enumerate(operations):
+        if entry_id in seen:
+            raise _changeset_error(
+                422,
+                "changeset_invalid",
+                "The change set is invalid.",
+                index,
+                "entry_id",
+                "Each entry may appear only once.",
+            )
+        seen.add(entry_id)
+    locked = {
+        e.id: e
+        for e in db.scalars(
+            select(LoreEntry)
+            .where(LoreEntry.id.in_(seen), LoreEntry.campaign_id == access.campaign.id)
+            .order_by(LoreEntry.id)
+            .with_for_update()
+        )
+    }
+    for index, (entry_id, expected, _) in enumerate(operations):
+        entry = locked.get(entry_id)
+        if entry is None:  # unknown or another campaign's: same answer
+            raise _changeset_error(
+                422,
+                "changeset_invalid",
+                "The change set is invalid.",
+                index,
+                "entry_id",
+                "Unknown entry.",
+            )
+        if entry.revision != expected:
+            raise _changeset_error(
+                409,
+                "revision_conflict",
+                "Part of this change set was changed by someone else. Nothing was saved.",
+                index,
+                "expected_revision",
+                "This entry changed since it was read.",
+            )
+    return [
+        update_entry(
+            db,
+            access,
+            actor,
+            entry_id,
+            expected,
+            changes,
+            operation=operation,
+            request_id=request_id,
+        )
+        for entry_id, expected, changes in operations
+    ]

@@ -293,3 +293,50 @@ def restore_entry(
     db.commit()
     db.refresh(entry)
     return _entry_view(entry)
+
+
+class ChangeSetOperation(UpdateLoreEntryRequest):
+    entry_id: uuid.UUID
+
+
+class ChangeSetRequest(StrictRequest):
+    operations: list[ChangeSetOperation] = Field(min_length=1, max_length=50)
+
+
+class ChangeSetResult(BaseModel):
+    entries: list[GmLoreEntryView]
+
+
+@router.post("/campaigns/{campaign_id}/lore/changesets")
+def apply_changeset(
+    body: ChangeSetRequest,
+    request: Request,
+    response: Response,
+    access: Access,
+    actor: CurrentActor,
+    db: DbSession,
+    key: OperationKey,
+) -> ChangeSetResult:
+    """Several entry updates committed atomically (all or nothing)."""
+    claimed = claim(db, actor.account_id, campaign_scope(access), key, digest_of(request, body))
+    if not claimed.is_new:
+        # Same digest, so the same body: re-project its entries under current access.
+        mark_replayed(response, claimed.record)
+        return ChangeSetResult(
+            entries=[
+                _entry_view(service.get_entry(db, access, o.entry_id)) for o in body.operations
+            ]
+        )
+    updated = service.apply_changeset(
+        db,
+        access,
+        actor.account_id,
+        [(o.entry_id, o.expected_revision, o.changes()) for o in body.operations],
+        operation=claimed.record.id,
+        request_id=request_id(request),
+    )
+    complete(db, claimed, result_type="lore_changeset", result_id=None, http_status=200)
+    db.commit()
+    for entry in updated:
+        db.refresh(entry)
+    return ChangeSetResult(entries=[_entry_view(e) for e in updated])
