@@ -9,6 +9,11 @@ name: loreforge
 x-api-env: &api-env
   LOREFORGE_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:?set in infra/.env}:${POSTGRES_PASSWORD:?set in infra/.env}@db:5432/${POSTGRES_DB:?set in infra/.env}
   LOREFORGE_ENVIRONMENT: ${LOREFORGE_ENVIRONMENT:-development}
+  # Browser origins allowed to send state-changing requests (CSRF defence).
+  LOREFORGE_ALLOWED_ORIGINS: '["http://127.0.0.1:${LOREFORGE_WEB_HOST_PORT:-5173}","http://localhost:${LOREFORGE_WEB_HOST_PORT:-5173}"]'
+  # Local development serves plain HTTP on 127.0.0.1, so cookies cannot be Secure here.
+  # Production refuses this setting (see ADR-0002/0003).
+  LOREFORGE_COOKIE_SECURE: "false"
 
 services:
   db:

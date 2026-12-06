@@ -1,0 +1,14 @@
+{
+  "name": "loreforge-e2e",
+  "private": true,
+  "description": "Browser journeys against a disposable compose stack (scripts/e2e.sh).",
+  "scripts": {
+    "test": "playwright test",
+    "typecheck": "tsc -p ."
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "@types/node": "22.20.7",
+    "typescript": "5.9.3"
+  }
+}

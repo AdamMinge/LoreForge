@@ -1,0 +1,10 @@
+{
+  "name": "loreforge-contract-tools",
+  "private": true,
+  "description": "Pinned OpenAPI -> TypeScript generator (isolated: needs the TypeScript 5 JS API).",
+  "scripts": {},
+  "devDependencies": {
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.3"
+  }
+}

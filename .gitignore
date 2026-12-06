@@ -21,3 +21,7 @@ dist/
 .DS_Store
 .idea/
 .vscode/
+
+# Playwright artifacts
+e2e/test-results/
+e2e/playwright-report/

@@ -1,0 +1,177 @@
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import type { Schemas } from "../api/client";
+import { endpoints, type CampaignView, type CharacterView } from "../api/endpoints";
+import { ErrorMessage } from "./ErrorMessage";
+
+export function CampaignPage({ campaignId }: { campaignId: string }) {
+  const [campaign, setCampaign] = useState<CampaignView | null>(null);
+  const [error, setError] = useState<unknown>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setCampaign(null);
+    setError(null);
+    endpoints.campaign(campaignId).then(
+      (result) => !cancelled && setCampaign(result),
+      (err: unknown) => !cancelled && setError(err),
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [campaignId]);
+
+  if (error) return <ErrorMessage error={error} />;
+  if (!campaign) return <p>Loading…</p>;
+  return (
+    <section aria-label="Campaign">
+      <h2>{campaign.name}</h2>
+      {campaign.role === "gm" ? (
+        <GmCampaignPanel campaign={campaign} />
+      ) : (
+        <PlayerCampaignPanel campaignId={campaign.id} />
+      )}
+    </section>
+  );
+}
+
+function PlayerCampaignPanel({ campaignId }: { campaignId: string }) {
+  const [characters, setCharacters] = useState<CharacterView[] | null>(null);
+  const [error, setError] = useState<unknown>(null);
+
+  useEffect(() => {
+    endpoints.characters(campaignId).then(setCharacters, setError);
+  }, [campaignId]);
+
+  return (
+    <>
+      <h3>Your characters</h3>
+      <ErrorMessage error={error} />
+      {characters?.length === 0 && <p>No character has been assigned to you yet.</p>}
+      <ul aria-label="Your characters">
+        {characters?.map((c) => <li key={c.id}>{c.name}</li>)}
+      </ul>
+    </>
+  );
+}
+
+function GmCampaignPanel({ campaign }: { campaign: Schemas["GmCampaignView"] }) {
+  const [members, setMembers] = useState<Schemas["MemberView"][]>([]);
+  const [characters, setCharacters] = useState<CharacterView[]>([]);
+  const [inviteUrl, setInviteUrl] = useState<string | null>(null);
+  const [characterName, setCharacterName] = useState("");
+  const [error, setError] = useState<unknown>(null);
+
+  const reload = useCallback(async () => {
+    try {
+      const [m, c] = await Promise.all([
+        endpoints.members(campaign.id),
+        endpoints.characters(campaign.id),
+      ]);
+      setMembers(m);
+      setCharacters(c);
+      setError(null);
+    } catch (err) {
+      setError(err);
+    }
+  }, [campaign.id]);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  async function run(action: () => Promise<unknown>) {
+    try {
+      await action();
+      await reload();
+    } catch (err) {
+      setError(err);
+    }
+  }
+
+  async function invite() {
+    await run(async () => {
+      const created = await endpoints.createInvitation(campaign.id);
+      setInviteUrl(`${window.location.origin}/#/invite/${created.token}`);
+    });
+  }
+
+  async function createCharacter(event: FormEvent) {
+    event.preventDefault();
+    await run(() => endpoints.createCharacter(campaign.id, { name: characterName }));
+    setCharacterName("");
+  }
+
+  const nameOf = (accountId: string) =>
+    members.find((m) => m.account_id === accountId)?.display_name ?? "unknown";
+  const activeMembers = members.filter((m) => m.status === "active");
+
+  return (
+    <>
+      <ErrorMessage error={error} />
+      <h3>GM notes (private)</h3>
+      <p>{campaign.gm_notes || "—"}</p>
+
+      <h3>Members</h3>
+      <ul aria-label="Members">
+        {members.map((m) => (
+          <li key={m.membership_id}>
+            {m.display_name} ({m.status})
+            {m.status === "active" && (
+              <button
+                type="button"
+                aria-label={`Revoke ${m.display_name}`}
+                onClick={() => run(() => endpoints.revokeMember(campaign.id, m.membership_id))}
+              >
+                Revoke
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      <button type="button" onClick={invite}>Create invitation link</button>
+      {inviteUrl && (
+        <p>
+          Send this single-use link to one player (it is shown only once): <code>{inviteUrl}</code>
+        </p>
+      )}
+
+      <h3>Characters</h3>
+      <ul aria-label="Characters">
+        {characters.map((c) => (
+          <li key={c.id}>
+            {c.name}
+            {"assigned_account_ids" in c && (
+              <>
+                {" — "}
+                {c.assigned_account_ids.map(nameOf).join(", ") || "unassigned"}
+                {activeMembers.length > 0 && (
+                  <select
+                    aria-label={`Assign ${c.name}`}
+                    value=""
+                    onChange={(e) =>
+                      e.target.value &&
+                      run(() => endpoints.assignCharacter(campaign.id, c.id, e.target.value))
+                    }
+                  >
+                    <option value="">Assign to…</option>
+                    {activeMembers.map((m) => (
+                      <option key={m.account_id} value={m.account_id}>{m.display_name}</option>
+                    ))}
+                  </select>
+                )}
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
+      <form onSubmit={createCharacter} aria-label="New character">
+        <label>
+          New character name
+          <input value={characterName} required maxLength={200}
+            onChange={(e) => setCharacterName(e.target.value)} />
+        </label>
+        <button type="submit">Add character</button>
+      </form>
+    </>
+  );
+}

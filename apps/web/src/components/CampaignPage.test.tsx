@@ -1,0 +1,62 @@
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, vi } from "vitest";
+import { json, mockApi } from "../test-utils";
+import { CampaignPage } from "./CampaignPage";
+
+const CID = "11111111-1111-1111-1111-111111111111";
+
+afterEach(() => vi.unstubAllGlobals());
+
+test("player view shows only the projection and never calls GM endpoints", async () => {
+  const calls = mockApi({
+    [`GET /api/v1/campaigns/${CID}`]: () => json(200, { role: "player", id: CID, name: "Campaign A" }),
+    [`GET /api/v1/campaigns/${CID}/characters`]: () => json(200, [{ id: "pc1", name: "PC-Alice" }]),
+  });
+  render(<CampaignPage campaignId={CID} />);
+  expect(await screen.findByText("PC-Alice")).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Campaign A" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /invitation/i })).not.toBeInTheDocument();
+  expect(screen.queryByText(/GM notes/i)).not.toBeInTheDocument();
+  expect(calls.some((c) => c.url.includes("/members"))).toBe(false);
+});
+
+test("GM view lists members and can revoke one", async () => {
+  const member = { membership_id: "m1", account_id: "a1", display_name: "Alice", status: "active" };
+  const calls = mockApi({
+    [`GET /api/v1/campaigns/${CID}`]: () =>
+      json(200, { role: "gm", id: CID, name: "Campaign A", gm_notes: "private", revision: 1 }),
+    [`GET /api/v1/campaigns/${CID}/members`]: () => json(200, [member]),
+    [`GET /api/v1/campaigns/${CID}/characters`]: () => json(200, []),
+    [`POST /api/v1/campaigns/${CID}/members/m1/revoke`]: () => json(200, { ...member, status: "revoked" }),
+  });
+  render(<CampaignPage campaignId={CID} />);
+  const members = await screen.findByRole("list", { name: "Members" });
+  expect(await within(members).findByText(/Alice/)).toBeInTheDocument();
+  expect(screen.getByText("private")).toBeInTheDocument();
+  await userEvent.click(within(members).getByRole("button", { name: "Revoke Alice" }));
+  expect(calls.some((c) => c.method === "POST" && c.url.endsWith("/members/m1/revoke"))).toBe(true);
+});
+
+test("GM can create an invitation link that is shown once", async () => {
+  mockApi({
+    [`GET /api/v1/campaigns/${CID}`]: () =>
+      json(200, { role: "gm", id: CID, name: "Campaign A", gm_notes: "", revision: 1 }),
+    [`GET /api/v1/campaigns/${CID}/members`]: () => json(200, []),
+    [`GET /api/v1/campaigns/${CID}/characters`]: () => json(200, []),
+    [`POST /api/v1/campaigns/${CID}/invitations`]: () =>
+      json(201, { id: "i1", campaign_id: CID, token: "tok123", expires_at: "2030-01-01T00:00:00Z" }),
+  });
+  render(<CampaignPage campaignId={CID} />);
+  await userEvent.click(await screen.findByRole("button", { name: "Create invitation link" }));
+  expect(await screen.findByText(/#\/invite\/tok123/)).toBeInTheDocument();
+});
+
+test("inaccessible campaign shows a neutral not-found message", async () => {
+  mockApi({
+    [`GET /api/v1/campaigns/${CID}`]: () =>
+      json(404, { error: { code: "not_found", message: "The requested resource was not found.", request_id: "r" } }),
+  });
+  render(<CampaignPage campaignId={CID} />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("The requested resource was not found.");
+});
