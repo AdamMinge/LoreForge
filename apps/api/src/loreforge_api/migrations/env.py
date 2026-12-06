@@ -1,14 +1,17 @@
-"""Alembic environment. Domain metadata is added here once tables exist (P0-02+)."""
+"""Alembic environment for the packaged migrations."""
 
 from logging.config import fileConfig
 
 from alembic import context
 from sqlalchemy import create_engine
 
+from loreforge_api import models as _models  # noqa: F401  (registers all tables)
+from loreforge_api.db import Base
+
 config = context.config
 if config.config_file_name is not None:  # CLI run: use alembic.ini logging (no URL logged)
     fileConfig(config.config_file_name, disable_existing_loggers=False)
-target_metadata = None
+target_metadata = Base.metadata
 
 
 def _database_url() -> str:

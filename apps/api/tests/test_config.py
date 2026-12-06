@@ -26,3 +26,20 @@ def test_settings_repr_hides_database_url() -> None:
 def test_settings_reject_unknown_environment() -> None:
     with pytest.raises(ValidationError):
         Settings(database_url="postgresql+psycopg://u:p@db/x", environment="staging")
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"cookie_secure": False, "allowed_origins": ["https://lf.example"]},
+        {"password_hash_profile": "test_fast", "allowed_origins": ["https://lf.example"]},
+        {"allowed_origins": []},
+    ],
+)
+def test_production_refuses_unsafe_settings(overrides: dict[str, object]) -> None:
+    base: dict[str, object] = {
+        "database_url": "postgresql+psycopg://u:p@db/x",
+        "environment": "production",
+    }
+    with pytest.raises(ValidationError):
+        Settings.model_validate(base | overrides)

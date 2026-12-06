@@ -4,9 +4,9 @@ There are deliberately no defaults for credentials: the server refuses to start
 without an explicit database URL rather than falling back to a guessable one.
 """
 
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 Environment = Literal["development", "test", "production"]
@@ -19,3 +19,26 @@ class Settings(BaseSettings):
     environment: Environment = "development"
     db_connect_timeout_seconds: int = Field(default=3, ge=1, le=30)
     db_statement_timeout_ms: int = Field(default=15_000, ge=100, le=600_000)
+
+    # Browser origins allowed to send state-changing requests (CSRF defence).
+    # JSON list in the environment, e.g. LOREFORGE_ALLOWED_ORIGINS='["https://lf.example"]'.
+    allowed_origins: list[str] = Field(default_factory=list)
+    # Secure cookies require HTTPS. Only local plain-HTTP development may disable this.
+    cookie_secure: bool = True
+    session_absolute_hours: int = Field(default=168, ge=1, le=24 * 90)
+    session_idle_minutes: int = Field(default=24 * 60, ge=5, le=24 * 60 * 30)
+    invitation_default_hours: int = Field(default=72, ge=1, le=24 * 30)
+    invitation_max_hours: int = Field(default=24 * 30, ge=1, le=24 * 30)
+    # "test_fast" lowers Argon2 cost for automated tests only.
+    password_hash_profile: Literal["standard", "test_fast"] = "standard"  # noqa: S105
+
+    @model_validator(mode="after")
+    def _production_guards(self) -> Self:
+        if self.environment == "production":
+            if not self.cookie_secure:
+                raise ValueError("cookie_secure must be true in production")
+            if self.password_hash_profile != "standard":  # noqa: S105
+                raise ValueError("password_hash_profile must be 'standard' in production")
+            if not self.allowed_origins:
+                raise ValueError("allowed_origins must be set in production")
+        return self

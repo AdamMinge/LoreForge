@@ -24,7 +24,11 @@ def test_request_ids_are_unique_and_not_client_controlled(client: TestClient) ->
 
 
 def test_openapi_docs_hidden_in_production() -> None:
-    prod = Settings(database_url="postgresql+psycopg://n:u@127.0.0.1:1/x", environment="production")
+    prod = Settings(
+        database_url="postgresql+psycopg://n:u@127.0.0.1:1/x",
+        environment="production",
+        allowed_origins=["https://lf.example"],
+    )
     client = TestClient(create_app(prod))
     assert client.get("/api/v1/openapi.json").status_code == 404
     assert client.get("/api/v1/docs").status_code == 404
