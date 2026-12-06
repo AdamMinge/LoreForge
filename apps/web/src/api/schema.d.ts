@@ -125,6 +125,79 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/campaigns/{campaign_id}/feed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Feed
+         * @description Everything published to the caller in this campaign. Poll with ``If-None-Match``.
+         *
+         *     The ETag hashes only this response body, so it cannot signal hidden changes.
+         */
+        get: operations["feed_api_v1_campaigns__campaign_id__feed_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/campaigns/{campaign_id}/handouts/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search Handouts */
+        get: operations["search_handouts_api_v1_campaigns__campaign_id__handouts_search_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/campaigns/{campaign_id}/handouts/{publication_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Handout */
+        get: operations["get_handout_api_v1_campaigns__campaign_id__handouts__publication_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/campaigns/{campaign_id}/handouts/{publication_id}/related": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Related Handouts */
+        get: operations["related_handouts_api_v1_campaigns__campaign_id__handouts__publication_id__related_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/campaigns/{campaign_id}/invitations": {
         parameters: {
             query?: never;
@@ -580,6 +653,11 @@ export interface components {
              */
             to_entry_id: string;
         };
+        /** FeedView */
+        FeedView: {
+            /** Handouts */
+            handouts: components["schemas"]["HandoutView"][];
+        };
         /** GmCampaignView */
         GmCampaignView: {
             /** Gm Notes */
@@ -721,6 +799,30 @@ export interface components {
             body: string | null;
             /** Has Asset */
             has_asset: boolean;
+            /** Summary */
+            summary: string | null;
+            /** Title */
+            title: string;
+        };
+        /** HandoutView */
+        HandoutView: {
+            /** Body */
+            body: string | null;
+            /** Has Asset */
+            has_asset: boolean;
+            /**
+             * Id
+             * Format: uuid
+             * @description Publication ID (never the private source ID).
+             */
+            id: string;
+            /**
+             * Published At
+             * Format: date-time
+             */
+            published_at: string;
+            /** Revision */
+            revision: number;
             /** Summary */
             summary: string | null;
             /** Title */
@@ -917,6 +1019,23 @@ export interface components {
              * @description Present when a new account and session were created.
              */
             csrf_token?: string | null;
+        };
+        /** RelatedHandoutView */
+        RelatedHandoutView: {
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "outgoing" | "incoming";
+            /**
+             * Handout Id
+             * Format: uuid
+             */
+            handout_id: string;
+            /** Label */
+            label: string;
+            /** Title */
+            title: string;
         };
         /** RepublishRequest */
         RepublishRequest: {
@@ -1233,6 +1352,141 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AssignmentView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    feed_api_v1_campaigns__campaign_id__feed_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedView"];
+                };
+            };
+            /** @description The caller's authorized view is unchanged. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search_handouts_api_v1_campaigns__campaign_id__handouts_search_get: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HandoutView"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_handout_api_v1_campaigns__campaign_id__handouts__publication_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                publication_id: string;
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HandoutView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    related_handouts_api_v1_campaigns__campaign_id__handouts__publication_id__related_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                publication_id: string;
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RelatedHandoutView"][];
                 };
             };
             /** @description Validation Error */

@@ -265,6 +265,22 @@
         "title": "CreateRelationRequest",
         "type": "object"
       },
+      "FeedView": {
+        "properties": {
+          "handouts": {
+            "items": {
+              "$ref": "#/components/schemas/HandoutView"
+            },
+            "title": "Handouts",
+            "type": "array"
+          }
+        },
+        "required": [
+          "handouts"
+        ],
+        "title": "FeedView",
+        "type": "object"
+      },
       "GmCampaignView": {
         "properties": {
           "gm_notes": {
@@ -572,6 +588,66 @@
           "has_asset"
         ],
         "title": "HandoutContentView",
+        "type": "object"
+      },
+      "HandoutView": {
+        "properties": {
+          "body": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Body"
+          },
+          "has_asset": {
+            "title": "Has Asset",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "Publication ID (never the private source ID).",
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "published_at": {
+            "format": "date-time",
+            "title": "Published At",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "summary",
+          "body",
+          "has_asset",
+          "revision",
+          "published_at"
+        ],
+        "title": "HandoutView",
         "type": "object"
       },
       "HealthResponse": {
@@ -983,6 +1059,39 @@
           "account"
         ],
         "title": "RedeemInvitationResponse",
+        "type": "object"
+      },
+      "RelatedHandoutView": {
+        "properties": {
+          "direction": {
+            "enum": [
+              "outgoing",
+              "incoming"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
+          "handout_id": {
+            "format": "uuid",
+            "title": "Handout Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "direction",
+          "handout_id",
+          "title"
+        ],
+        "title": "RelatedHandoutView",
         "type": "object"
       },
       "RepublishRequest": {
@@ -1573,6 +1682,221 @@
         "summary": "Assign Character",
         "tags": [
           "campaigns"
+        ]
+      }
+    },
+    "/api/v1/campaigns/{campaign_id}/feed": {
+      "get": {
+        "description": "Everything published to the caller in this campaign. Poll with ``If-None-Match``.\n\nThe ETag hashes only this response body, so it cannot signal hidden changes.",
+        "operationId": "feed_api_v1_campaigns__campaign_id__feed_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "campaign_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Campaign Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "304": {
+            "description": "The caller's authorized view is unchanged."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Feed",
+        "tags": [
+          "handouts"
+        ]
+      }
+    },
+    "/api/v1/campaigns/{campaign_id}/handouts/search": {
+      "get": {
+        "operationId": "search_handouts_api_v1_campaigns__campaign_id__handouts_search_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "campaign_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Campaign Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 1,
+              "title": "Q",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/HandoutView"
+                  },
+                  "title": "Response Search Handouts Api V1 Campaigns  Campaign Id  Handouts Search Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Search Handouts",
+        "tags": [
+          "handouts"
+        ]
+      }
+    },
+    "/api/v1/campaigns/{campaign_id}/handouts/{publication_id}": {
+      "get": {
+        "operationId": "get_handout_api_v1_campaigns__campaign_id__handouts__publication_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "publication_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Publication Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "campaign_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Campaign Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandoutView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Handout",
+        "tags": [
+          "handouts"
+        ]
+      }
+    },
+    "/api/v1/campaigns/{campaign_id}/handouts/{publication_id}/related": {
+      "get": {
+        "operationId": "related_handouts_api_v1_campaigns__campaign_id__handouts__publication_id__related_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "publication_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Publication Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "campaign_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Campaign Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RelatedHandoutView"
+                  },
+                  "title": "Response Related Handouts Api V1 Campaigns  Campaign Id  Handouts  Publication Id  Related Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Related Handouts",
+        "tags": [
+          "handouts"
         ]
       }
     },
