@@ -439,6 +439,136 @@
         "title": "GmLoreEntryView",
         "type": "object"
       },
+      "GmLoreRevisionContent": {
+        "properties": {
+          "actor_account_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Account Id"
+          },
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "gm_secret": {
+            "title": "Gm Secret",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "baseline",
+              "create",
+              "update",
+              "restore"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "recorded_at": {
+            "format": "date-time",
+            "title": "Recorded At",
+            "type": "string"
+          },
+          "restored_from": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Restored From"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision",
+          "kind",
+          "restored_from",
+          "recorded_at",
+          "actor_account_id",
+          "title",
+          "summary",
+          "body",
+          "gm_secret"
+        ],
+        "title": "GmLoreRevisionContent",
+        "type": "object"
+      },
+      "GmLoreRevisionView": {
+        "properties": {
+          "actor_account_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Account Id"
+          },
+          "kind": {
+            "enum": [
+              "baseline",
+              "create",
+              "update",
+              "restore"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "recorded_at": {
+            "format": "date-time",
+            "title": "Recorded At",
+            "type": "string"
+          },
+          "restored_from": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Restored From"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "kind",
+          "restored_from",
+          "recorded_at",
+          "actor_account_id"
+        ],
+        "title": "GmLoreRevisionView",
+        "type": "object"
+      },
       "GmPublicationView": {
         "properties": {
           "asset_id": {
@@ -1223,6 +1353,27 @@
           "expected_revision"
         ],
         "title": "RepublishRequest",
+        "type": "object"
+      },
+      "RestoreRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_revision": {
+            "minimum": 1.0,
+            "title": "Expected Revision",
+            "type": "integer"
+          },
+          "to_revision": {
+            "minimum": 1.0,
+            "title": "To Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expected_revision",
+          "to_revision"
+        ],
+        "title": "RestoreRequest",
         "type": "object"
       },
       "UnpublishRequest": {
@@ -2651,6 +2802,190 @@
           }
         },
         "summary": "Update Entry",
+        "tags": [
+          "lore"
+        ]
+      }
+    },
+    "/api/v1/campaigns/{campaign_id}/lore/{entry_id}/restore": {
+      "post": {
+        "description": "Compensating operation: a new revision equal to ``to_revision``; history is kept.",
+        "operationId": "restore_entry_api_v1_campaigns__campaign_id__lore__entry_id__restore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entry_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Entry Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "campaign_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Campaign Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GmLoreEntryView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Restore Entry",
+        "tags": [
+          "lore"
+        ]
+      }
+    },
+    "/api/v1/campaigns/{campaign_id}/lore/{entry_id}/revisions": {
+      "get": {
+        "operationId": "list_revisions_api_v1_campaigns__campaign_id__lore__entry_id__revisions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entry_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Entry Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "campaign_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Campaign Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/GmLoreRevisionView"
+                  },
+                  "title": "Response List Revisions Api V1 Campaigns  Campaign Id  Lore  Entry Id  Revisions Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Revisions",
+        "tags": [
+          "lore"
+        ]
+      }
+    },
+    "/api/v1/campaigns/{campaign_id}/lore/{entry_id}/revisions/{revision}": {
+      "get": {
+        "description": "As-of reconstruction: the full entry exactly as it was at ``revision``.",
+        "operationId": "get_revision_api_v1_campaigns__campaign_id__lore__entry_id__revisions__revision__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entry_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Entry Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "title": "Revision",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "campaign_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Campaign Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GmLoreRevisionContent"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Revision",
         "tags": [
           "lore"
         ]

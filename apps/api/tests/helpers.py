@@ -1,5 +1,8 @@
 """Shared test helpers: browser-like clients and login."""
 
+import uuid
+
+import httpx2
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -7,10 +10,22 @@ TEST_ORIGIN = "http://testserver"
 PASSWORD = "synthetic-test-password-1"  # synthetic; used for every fixture account
 
 
+def _fresh_operation_id(request: httpx2.Request) -> None:
+    """Like the web client: every state-changing request carries a new Operation-Id,
+    unless the test sets one explicitly (to exercise replays)."""
+    if (
+        request.method in {"POST", "PUT", "PATCH", "DELETE"}
+        and "operation-id" not in request.headers
+    ):
+        request.headers["Operation-Id"] = str(uuid.uuid4())
+
+
 def browser(app: FastAPI, origin: str | None = TEST_ORIGIN) -> TestClient:
     """A client with its own cookie jar, sending an Origin header like a browser would."""
     headers = {"Origin": origin} if origin else {}
-    return TestClient(app, headers=headers)
+    client = TestClient(app, headers=headers)
+    client.event_hooks = {"request": [_fresh_operation_id], "response": []}
+    return client
 
 
 def login(client: TestClient, email: str, password: str = PASSWORD) -> str:

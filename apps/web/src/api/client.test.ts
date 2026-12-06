@@ -45,3 +45,20 @@ test("reports a network failure as not saved", async () => {
   expect(error).toBeInstanceOf(NetworkError);
   expect((error as Error).message).toMatch(/Nothing was saved/);
 });
+
+test("every change carries a fresh Operation-Id unless one is given for a retry", async () => {
+  const calls = mockApi({
+    "GET /api/v1/me": () => json(200, {}),
+    "POST /api/v1/campaigns": () => json(201, {}),
+  });
+  await api("/me");
+  await api("/campaigns", { method: "POST", body: {} });
+  await api("/campaigns", { method: "POST", body: {} });
+  await api("/campaigns", { method: "POST", body: {}, operationId: "fixed-id" });
+  const ids = calls.map((c) => c.headers["Operation-Id"]);
+  expect(ids[0]).toBeUndefined();
+  expect(ids[1]).toMatch(/^[0-9a-f-]{36}$/);
+  expect(ids[2]).toMatch(/^[0-9a-f-]{36}$/);
+  expect(ids[1]).not.toBe(ids[2]);
+  expect(ids[3]).toBe("fixed-id");
+});

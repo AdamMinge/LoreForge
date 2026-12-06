@@ -39,6 +39,8 @@ type RequestOptions = {
   /** Raw (non-JSON) request body, e.g. an image file. */
   raw?: { data: Blob; contentType: string };
   headers?: Record<string, string>;
+  /** Idempotency key. Pass the same value only when retrying the *same* action. */
+  operationId?: string;
 };
 
 async function send(path: string, options: RequestOptions): Promise<Response> {
@@ -52,7 +54,10 @@ async function send(path: string, options: RequestOptions): Promise<Response> {
     headers["Content-Type"] = "application/json";
     body = JSON.stringify(options.body);
   }
-  if (method !== "GET" && csrfToken) headers["X-CSRF-Token"] = csrfToken;
+  if (method !== "GET") {
+    if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
+    headers["Operation-Id"] = options.operationId ?? crypto.randomUUID();
+  }
   try {
     return await fetch(`/api/v1${path}`, {
       method,

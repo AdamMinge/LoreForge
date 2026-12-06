@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from loreforge_api import audit
 from loreforge_api.campaigns.policy import NOT_FOUND, CampaignAccess, CampaignAction, authorize
 from loreforge_api.errors import ApiError
-from loreforge_api.lore.models import LoreEntry, LoreRelation
+from loreforge_api.lore.models import LoreEntry, LoreEntryRevision, LoreRelation
 
 EDITABLE_FIELDS = ("title", "summary", "body", "gm_secret")
 
@@ -43,19 +43,48 @@ def _audit(
     )
 
 
+def _record_revision(
+    db: Session,
+    entry: LoreEntry,
+    kind: str,
+    actor: uuid.UUID,
+    operation: uuid.UUID | None,
+    restored_from: int | None = None,
+) -> None:
+    """Appends the full state of ``entry`` at its current revision (same transaction)."""
+    db.add(
+        LoreEntryRevision(
+            campaign_id=entry.campaign_id,
+            entry_id=entry.id,
+            revision=entry.revision,
+            kind=kind,
+            title=entry.title,
+            summary=entry.summary,
+            body=entry.body,
+            gm_secret=entry.gm_secret,
+            restored_from=restored_from,
+            operation_id=operation,
+            actor_account_id=actor,
+        )
+    )
+
+
 def create_entry(
     db: Session,
     access: CampaignAccess,
     actor: uuid.UUID,
     values: dict[str, str],
     *,
+    operation: uuid.UUID | None,
     request_id: str | None,
 ) -> LoreEntry:
     authorize(access, CampaignAction.MANAGE_LORE)
-    entry = LoreEntry(campaign_id=access.campaign.id, **values)
+    entry = LoreEntry(campaign_id=access.campaign.id, revision=1, **values)
     db.add(entry)
     db.flush()
+    _record_revision(db, entry, "create", actor, operation)
     _audit(db, access, actor, "lore_entry.created", "lore_entry", entry.id, request_id)
+    db.flush()
     return entry
 
 
@@ -92,6 +121,7 @@ def update_entry(
     expected_revision: int,
     changes: dict[str, str],
     *,
+    operation: uuid.UUID | None,
     request_id: str | None,
 ) -> LoreEntry:
     entry = get_entry(db, access, entry_id, lock=True)
@@ -101,6 +131,7 @@ def update_entry(
         setattr(entry, field, value)
     entry.revision += 1
     db.flush()
+    _record_revision(db, entry, "update", actor, operation)
     _audit(
         db,
         access,
@@ -112,6 +143,80 @@ def update_entry(
         {"fields": sorted(changes), "revision": entry.revision},  # names only, never content
     )
     return entry
+
+
+def list_revisions(
+    db: Session, access: CampaignAccess, entry_id: uuid.UUID
+) -> list[LoreEntryRevision]:
+    entry = get_entry(db, access, entry_id)
+    return list(
+        db.scalars(
+            select(LoreEntryRevision)
+            .where(LoreEntryRevision.entry_id == entry.id)
+            .order_by(LoreEntryRevision.revision)
+        )
+    )
+
+
+def get_revision(
+    db: Session, access: CampaignAccess, entry_id: uuid.UUID, revision: int
+) -> LoreEntryRevision:
+    entry = get_entry(db, access, entry_id)
+    found = db.scalars(
+        select(LoreEntryRevision).where(
+            LoreEntryRevision.entry_id == entry.id, LoreEntryRevision.revision == revision
+        )
+    ).one_or_none()
+    if found is None:
+        raise NOT_FOUND
+    return found
+
+
+def restore_entry(
+    db: Session,
+    access: CampaignAccess,
+    actor: uuid.UUID,
+    entry_id: uuid.UUID,
+    expected_revision: int,
+    to_revision: int,
+    *,
+    operation: uuid.UUID | None,
+    request_id: str | None,
+) -> LoreEntry:
+    """Compensation, not rewriting history: a *new* revision equal to an earlier one."""
+    entry = get_entry(db, access, entry_id, lock=True)
+    if entry.revision != expected_revision:
+        raise revision_conflict()
+    source = get_revision(db, access, entry_id, to_revision)
+    for field in EDITABLE_FIELDS:
+        setattr(entry, field, getattr(source, field))
+    entry.revision += 1
+    db.flush()
+    _record_revision(db, entry, "restore", actor, operation, restored_from=to_revision)
+    _audit(
+        db,
+        access,
+        actor,
+        "lore_entry.restored",
+        "lore_entry",
+        entry.id,
+        request_id,
+        {"revision": entry.revision, "restored_from": to_revision},
+    )
+    db.flush()
+    return entry
+
+
+def get_relation(db: Session, access: CampaignAccess, relation_id: uuid.UUID) -> LoreRelation:
+    authorize(access, CampaignAction.MANAGE_LORE)
+    relation = db.scalars(
+        select(LoreRelation).where(
+            LoreRelation.id == relation_id, LoreRelation.campaign_id == access.campaign.id
+        )
+    ).one_or_none()
+    if relation is None:
+        raise NOT_FOUND
+    return relation
 
 
 def create_relation(

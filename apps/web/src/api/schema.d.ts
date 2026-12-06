@@ -345,6 +345,63 @@ export interface paths {
         patch: operations["update_entry_api_v1_campaigns__campaign_id__lore__entry_id__patch"];
         trace?: never;
     };
+    "/api/v1/campaigns/{campaign_id}/lore/{entry_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore Entry
+         * @description Compensating operation: a new revision equal to ``to_revision``; history is kept.
+         */
+        post: operations["restore_entry_api_v1_campaigns__campaign_id__lore__entry_id__restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/campaigns/{campaign_id}/lore/{entry_id}/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Revisions */
+        get: operations["list_revisions_api_v1_campaigns__campaign_id__lore__entry_id__revisions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/campaigns/{campaign_id}/lore/{entry_id}/revisions/{revision}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Revision
+         * @description As-of reconstruction: the full entry exactly as it was at ``revision``.
+         */
+        get: operations["get_revision_api_v1_campaigns__campaign_id__lore__entry_id__revisions__revision__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/campaigns/{campaign_id}/members": {
         parameters: {
             query?: never;
@@ -795,6 +852,52 @@ export interface components {
              */
             updated_at: string;
         };
+        /** GmLoreRevisionContent */
+        GmLoreRevisionContent: {
+            /** Actor Account Id */
+            actor_account_id: string | null;
+            /** Body */
+            body: string;
+            /** Gm Secret */
+            gm_secret: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "baseline" | "create" | "update" | "restore";
+            /**
+             * Recorded At
+             * Format: date-time
+             */
+            recorded_at: string;
+            /** Restored From */
+            restored_from: number | null;
+            /** Revision */
+            revision: number;
+            /** Summary */
+            summary: string;
+            /** Title */
+            title: string;
+        };
+        /** GmLoreRevisionView */
+        GmLoreRevisionView: {
+            /** Actor Account Id */
+            actor_account_id: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "baseline" | "create" | "update" | "restore";
+            /**
+             * Recorded At
+             * Format: date-time
+             */
+            recorded_at: string;
+            /** Restored From */
+            restored_from: number | null;
+            /** Revision */
+            revision: number;
+        };
         /** GmPublicationView */
         GmPublicationView: {
             /** Asset Id */
@@ -1154,6 +1257,13 @@ export interface components {
             fields?: ("summary" | "body")[];
             /** Membership Ids */
             membership_ids?: string[];
+        };
+        /** RestoreRequest */
+        RestoreRequest: {
+            /** Expected Revision */
+            expected_revision: number;
+            /** To Revision */
+            to_revision: number;
         };
         /** UnpublishRequest */
         UnpublishRequest: {
@@ -2018,6 +2128,107 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GmLoreEntryView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_entry_api_v1_campaigns__campaign_id__lore__entry_id__restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: string;
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RestoreRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GmLoreEntryView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_revisions_api_v1_campaigns__campaign_id__lore__entry_id__revisions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: string;
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GmLoreRevisionView"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_revision_api_v1_campaigns__campaign_id__lore__entry_id__revisions__revision__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: string;
+                revision: number;
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GmLoreRevisionContent"];
                 };
             };
             /** @description Validation Error */

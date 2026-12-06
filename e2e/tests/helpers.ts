@@ -39,7 +39,10 @@ export async function pagePost(
   return page.evaluate(
     async ([p, b, csrf]) => {
       const me = await (await fetch("/api/v1/me")).json();
-      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        "Operation-Id": crypto.randomUUID(),
+      };
       if (csrf) headers["X-CSRF-Token"] = me.csrf_token;
       const response = await fetch(`/api/v1${p}`, {
         method: "POST",

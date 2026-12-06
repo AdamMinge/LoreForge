@@ -38,7 +38,7 @@
 ## Tasks
 
 - [x] **T1 Schema + operation core:** migration 0004 (`operation`, `lore_entry_revision` with the immutability trigger, and a backfill of revision 1 for existing entries); `operations.run_operation`; the digest function. Tests: digest stability and canonicalisation; unique key collision at the DB level; trigger blocks update and delete.
-- [ ] **T2 Idempotent lore writes + history:** lore create, update, restore and revision reads through `run_operation`. Tests:
+- [x] **T2 Idempotent lore writes + history:** lore create, update, restore and revision reads through `run_operation`. Tests:
   - REL-01: duplicate replays once, including across a fresh app instance on the same database
   - REL-02: changed payload gives 409; two writers with the same expected revision give exactly one 200 and one 409, with consistent history
   - as-of reconstruction of every prior revision
