@@ -20,12 +20,21 @@ export class ApiError extends Error {
   }
 }
 
-/** The request may not have reached the server; nothing should be assumed saved. */
+/** The server could not be reached. For a change, the outcome is unknown. */
 export class NetworkError extends Error {
-  constructor() {
-    super("The server could not be reached. Nothing was saved; check your connection and retry.");
+  constructor(change: boolean) {
+    super(
+      change
+        ? "The server could not be reached, so this change may or may not have been saved. " +
+            "Reload to check before trying again."
+        : "The server could not be reached. Check your connection and retry.",
+    );
   }
 }
+
+/** Automatic retries of a change whose outcome is unknown; each reuses the same Operation-Id. */
+const CHANGE_RETRIES = 2;
+const RETRY_DELAY_MS = 150;
 
 let csrfToken: string | null = null;
 
@@ -54,20 +63,27 @@ async function send(path: string, options: RequestOptions): Promise<Response> {
     headers["Content-Type"] = "application/json";
     body = JSON.stringify(options.body);
   }
-  if (method !== "GET") {
+  const change = method !== "GET";
+  if (change) {
     if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
+    // One key per user action: the server applies it at most once, so an uncertain attempt
+    // (connection lost before the response) is safely retried with the same key.
     headers["Operation-Id"] = options.operationId ?? crypto.randomUUID();
   }
-  try {
-    return await fetch(`/api/v1${path}`, {
-      method,
-      headers,
-      body,
-      credentials: "same-origin",
-      cache: "no-store",
-    });
-  } catch {
-    throw new NetworkError();
+  const init: RequestInit = {
+    method,
+    headers,
+    body,
+    credentials: "same-origin",
+    cache: "no-store",
+  };
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await fetch(`/api/v1${path}`, init);
+    } catch {
+      if (!change || attempt >= CHANGE_RETRIES) throw new NetworkError(change);
+      await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS * (attempt + 1)));
+    }
   }
 }
 

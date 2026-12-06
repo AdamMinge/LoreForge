@@ -46,5 +46,5 @@
   - a player cannot read history
   - a replay by a revoked actor is denied
 - [x] **T3 Atomic change set:** REL-03: a stale or foreign entry in operation k rolls back all operations; the error names the index only; a concurrent change-set race leaves consistent history.
-- [ ] **T4 Retrofit + client:** the `Operation-Id` requirement on all campaign mutations, with a route-inventory test (every unsafe campaign route requires the header, mutation-checked); web client header generation and retry reuse (Vitest); e2e is updated as needed; contracts are regenerated.
+- [x] **T4 Retrofit + client:** the `Operation-Id` requirement on all campaign mutations, with a route-inventory test (every unsafe campaign route requires the header, mutation-checked); web client header generation and retry reuse (Vitest); e2e is updated as needed; contracts are regenerated.
 - [ ] **T5 Review + evidence:** ADR-0007 (operation and history contract), an independent review, `evidence/P0-04.md`, and progress updates.

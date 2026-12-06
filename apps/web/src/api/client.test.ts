@@ -39,11 +39,11 @@ test("turns the error envelope into an ApiError", async () => {
   expect(error).toMatchObject({ status: 404, code: "not_found", message: "Nope.", requestId: "r1" });
 });
 
-test("reports a network failure as not saved", async () => {
+test("an unreachable server leaves a change's outcome unknown, and says so", async () => {
   vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("offline"))));
   const error = await api("/campaigns", { method: "POST", body: {} }).catch((e: unknown) => e);
   expect(error).toBeInstanceOf(NetworkError);
-  expect((error as Error).message).toMatch(/Nothing was saved/);
+  expect((error as Error).message).toMatch(/may or may not have been saved/);
 });
 
 test("every change carries a fresh Operation-Id unless one is given for a retry", async () => {
@@ -61,4 +61,32 @@ test("every change carries a fresh Operation-Id unless one is given for a retry"
   expect(ids[2]).toMatch(/^[0-9a-f-]{36}$/);
   expect(ids[1]).not.toBe(ids[2]);
   expect(ids[3]).toBe("fixed-id");
+});
+
+test("an uncertain change is retried with the same Operation-Id", async () => {
+  let attempt = 0;
+  const calls = mockApi({
+    "POST /api/v1/campaigns": () => {
+      attempt += 1;
+      if (attempt === 1) throw new TypeError("connection reset"); // outcome unknown
+      return json(201, { id: "c1" });
+    },
+  });
+  await expect(api("/campaigns", { method: "POST", body: {} })).resolves.toEqual({ id: "c1" });
+  expect(calls).toHaveLength(2);
+  expect(calls[0]!.headers["Operation-Id"]).toBe(calls[1]!.headers["Operation-Id"]);
+});
+
+test("reads are not retried and persistent failures still surface", async () => {
+  const fetchMock = vi.fn(async () => {
+    throw new TypeError("offline");
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  await expect(api("/me")).rejects.toBeInstanceOf(NetworkError);
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  fetchMock.mockClear();
+  await expect(api("/campaigns", { method: "POST", body: {} })).rejects.toBeInstanceOf(
+    NetworkError,
+  );
+  expect(fetchMock).toHaveBeenCalledTimes(3); // first try + 2 retries, same key
 });

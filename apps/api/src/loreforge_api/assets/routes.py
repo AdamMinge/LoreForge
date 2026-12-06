@@ -1,5 +1,6 @@
 """GM asset endpoints (upload, list, raw fetch) and the hardened image response."""
 
+import hashlib
 import uuid
 from datetime import datetime
 from typing import Annotated
@@ -14,6 +15,8 @@ from loreforge_api.assets.storage import AssetStore
 from loreforge_api.campaigns.policy import CampaignAction, authorize
 from loreforge_api.campaigns.routes import Access
 from loreforge_api.db import new_id
+from loreforge_api.operations.http import OperationKey, campaign_scope, run_operation
+from loreforge_api.operations.service import request_digest
 from loreforge_api.security import CurrentActor, DbSession, request_id, settings_of
 
 router = APIRouter(tags=["assets"])
@@ -91,6 +94,8 @@ async def _read_capped(request: Request, limit: int) -> bytes:
 )
 async def upload_asset(
     request: Request,
+    response: Response,
+    key: OperationKey,
     access: Access,
     actor: CurrentActor,
     db: DbSession,
@@ -104,28 +109,54 @@ async def upload_asset(
     await run_in_threadpool(db.rollback)
     raw = await _read_capped(request, settings.asset_max_bytes)
     asset_id = new_id()
+    digest = request_digest(
+        "POST",
+        "/campaigns/{campaign_id}/assets",
+        dict(request.path_params),
+        {"label": label, "sha256": hashlib.sha256(raw).hexdigest()},
+    )
 
-    def create() -> Asset:
+    def apply(operation: uuid.UUID) -> uuid.UUID:
+        return service.create_asset(
+            db,
+            store,
+            access,
+            actor.account_id,
+            asset_id,
+            label=label,
+            raw=raw,
+            max_pixels=settings.asset_max_pixels,
+            request_id=request_id(request),
+        ).id
+
+    def render(result_id: uuid.UUID | None, _new: bool) -> GmAssetView:
+        return _view(service.get_asset(db, access, result_id or asset_id))
+
+    def create() -> GmAssetView:
         try:
-            asset = service.create_asset(
+            return run_operation(
                 db,
-                store,
-                access,
-                actor.account_id,
-                asset_id,
-                label=label,
-                raw=raw,
-                max_pixels=settings.asset_max_pixels,
-                request_id=request_id(request),
+                request,
+                response,
+                actor=actor.account_id,
+                scope=campaign_scope(access),
+                key=key,
+                body=None,
+                digest=digest,
+                result_type="asset",
+                status=201,
+                apply=apply,
+                render=render,
             )
-            db.commit()
         except BaseException:
             db.rollback()
-            store.delete(access.campaign.id, asset_id)
+            # Remove the file only if its row was never committed (a failure after commit,
+            # e.g. while rendering, must not orphan a committed asset).
+            if db.get(Asset, asset_id) is None:
+                store.delete(access.campaign.id, asset_id)
             raise
-        return asset
 
-    return _view(await run_in_threadpool(create))
+    return await run_in_threadpool(create)
 
 
 @router.get("/campaigns/{campaign_id}/assets")

@@ -13,7 +13,13 @@ from sqlalchemy import select
 
 from loreforge_api.campaigns import service
 from loreforge_api.campaigns.models import Campaign
-from loreforge_api.campaigns.policy import CampaignAccess, CampaignRole, resolve_campaign_access
+from loreforge_api.campaigns.policy import (
+    CampaignAccess,
+    CampaignAction,
+    CampaignRole,
+    authorize,
+    resolve_campaign_access,
+)
 from loreforge_api.errors import ApiError
 from loreforge_api.identity.passwords import MAX_PASSWORD_LENGTH, PasswordService
 from loreforge_api.identity.routes import (
@@ -27,6 +33,12 @@ from loreforge_api.identity.service import (
     InvalidAccountDataError,
     create_account,
     issue_session,
+)
+from loreforge_api.operations.http import (
+    OperationKey,
+    account_scope,
+    campaign_scope,
+    run_operation,
 )
 from loreforge_api.schemas import StrictRequest
 from loreforge_api.security import (
@@ -81,7 +93,9 @@ class CreateInvitationRequest(StrictRequest):
 class InvitationCreated(BaseModel):
     id: uuid.UUID
     campaign_id: uuid.UUID
-    token: str = Field(description="Shown once; only its hash is stored.")
+    token: str | None = Field(
+        description="Shown once; only its hash is stored. Null when the request is a replay."
+    )
     expires_at: datetime
 
 
@@ -151,6 +165,12 @@ class PlayerCharacterView(BaseModel):
 CharacterView = GmCharacterView | PlayerCharacterView
 
 
+def _required(result_id: uuid.UUID | None) -> uuid.UUID:
+    if result_id is None:  # pragma: no cover - every operation here records its result
+        raise ApiError(500, "internal_error", "The operation has no recorded result.")
+    return result_id
+
+
 def campaign_access(campaign_id: uuid.UUID, actor: CurrentActor, db: DbSession) -> CampaignAccess:
     return resolve_campaign_access(db, actor.account_id, campaign_id)
 
@@ -182,18 +202,43 @@ def list_campaigns(actor: CurrentActor, db: DbSession) -> list[CampaignSummary]:
 
 @router.post("/campaigns", status_code=201)
 def create_campaign(
-    body: CreateCampaignRequest, request: Request, actor: CurrentActor, db: DbSession
+    body: CreateCampaignRequest,
+    request: Request,
+    response: Response,
+    actor: CurrentActor,
+    db: DbSession,
+    key: OperationKey,
 ) -> GmCampaignView:
-    campaign = service.create_campaign(
-        db, actor.account_id, name=body.name, gm_notes=body.gm_notes, request_id=request_id(request)
-    )
-    db.commit()
-    return GmCampaignView(
-        role="gm",
-        id=campaign.id,
-        name=campaign.name,
-        gm_notes=campaign.gm_notes,
-        revision=campaign.revision,
+    def apply(operation: uuid.UUID) -> uuid.UUID:
+        campaign = service.create_campaign(
+            db,
+            actor.account_id,
+            name=body.name,
+            gm_notes=body.gm_notes,
+            request_id=request_id(request),
+        )
+        return campaign.id
+
+    def render(campaign_id: uuid.UUID | None, _new: bool) -> GmCampaignView:
+        access = resolve_campaign_access(db, actor.account_id, _required(campaign_id))
+        authorize(access, CampaignAction.MANAGE_MEMBERS)  # still the GM of it
+        c = access.campaign
+        return GmCampaignView(
+            role="gm", id=c.id, name=c.name, gm_notes=c.gm_notes, revision=c.revision
+        )
+
+    return run_operation(
+        db,
+        request,
+        response,
+        actor=actor.account_id,
+        scope=account_scope(actor.account_id),
+        key=key,
+        body=body,
+        result_type="campaign",
+        status=201,
+        apply=apply,
+        render=render,
     )
 
 
@@ -214,24 +259,47 @@ def get_campaign(access: Access) -> GmCampaignView | PlayerCampaignView:
 def create_invitation(
     body: CreateInvitationRequest,
     request: Request,
+    response: Response,
     access: Access,
     actor: CurrentActor,
     db: DbSession,
+    key: OperationKey,
 ) -> InvitationCreated:
-    invitation, token = service.create_invitation(
+    tokens: dict[uuid.UUID, str] = {}
+
+    def apply(operation: uuid.UUID) -> uuid.UUID:
+        invitation, token = service.create_invitation(
+            db,
+            settings_of(request),
+            access,
+            actor.account_id,
+            body.expires_in_hours,
+            request_id=request_id(request),
+        )
+        tokens[invitation.id] = token
+        return invitation.id
+
+    def render(invitation_id: uuid.UUID | None, _new: bool) -> InvitationCreated:
+        item = service.get_invitation_item(db, access, _required(invitation_id))
+        return InvitationCreated(
+            id=item.id,
+            campaign_id=access.campaign.id,
+            token=tokens.get(item.id),  # only stored as a hash: never shown again on replay
+            expires_at=item.expires_at,
+        )
+
+    return run_operation(
         db,
-        settings_of(request),
-        access,
-        actor.account_id,
-        body.expires_in_hours,
-        request_id=request_id(request),
-    )
-    db.commit()
-    return InvitationCreated(
-        id=invitation.id,
-        campaign_id=invitation.campaign_id,
-        token=token,
-        expires_at=invitation.expires_at,
+        request,
+        response,
+        actor=actor.account_id,
+        scope=campaign_scope(access),
+        key=key,
+        body=body,
+        result_type="invitation",
+        status=201,
+        apply=apply,
+        render=render,
     )
 
 
@@ -253,15 +321,32 @@ def list_invitations(access: Access, db: DbSession) -> list[InvitationView]:
 def revoke_invitation(
     invitation_id: uuid.UUID,
     request: Request,
+    response: Response,
     access: Access,
     actor: CurrentActor,
     db: DbSession,
+    key: OperationKey,
 ) -> InvitationView:
-    item = service.revoke_invitation(
-        db, access, actor.account_id, invitation_id, request_id=request_id(request)
+    def apply(operation: uuid.UUID) -> uuid.UUID:
+        return service.revoke_invitation(
+            db, access, actor.account_id, invitation_id, request_id=request_id(request)
+        ).id
+
+    return run_operation(
+        db,
+        request,
+        response,
+        actor=actor.account_id,
+        scope=campaign_scope(access),
+        key=key,
+        body=None,
+        result_type="invitation",
+        status=200,
+        apply=apply,
+        render=lambda i, _n: _invitation_view(
+            service.get_invitation_item(db, access, _required(i))
+        ),
     )
-    db.commit()
-    return _invitation_view(item)
 
 
 @router.post("/invitations/redeem", status_code=201)
@@ -356,30 +441,60 @@ def list_members(access: Access, db: DbSession) -> list[MemberView]:
 def revoke_member(
     membership_id: uuid.UUID,
     request: Request,
+    response: Response,
     access: Access,
     actor: CurrentActor,
     db: DbSession,
+    key: OperationKey,
 ) -> MemberView:
-    item = service.revoke_membership(
-        db, access, actor.account_id, membership_id, request_id=request_id(request)
+    def apply(operation: uuid.UUID) -> uuid.UUID:
+        return service.revoke_membership(
+            db, access, actor.account_id, membership_id, request_id=request_id(request)
+        ).membership_id
+
+    return run_operation(
+        db,
+        request,
+        response,
+        actor=actor.account_id,
+        scope=campaign_scope(access),
+        key=key,
+        body=None,
+        result_type="membership",
+        status=200,
+        apply=apply,
+        render=lambda m, _n: _member_view(service.get_member(db, access, _required(m))),
     )
-    db.commit()
-    return _member_view(item)
 
 
 @router.post("/campaigns/{campaign_id}/members/{membership_id}/reinstate")
 def reinstate_member(
     membership_id: uuid.UUID,
     request: Request,
+    response: Response,
     access: Access,
     actor: CurrentActor,
     db: DbSession,
+    key: OperationKey,
 ) -> MemberView:
-    item = service.reinstate_membership(
-        db, access, actor.account_id, membership_id, request_id=request_id(request)
+    def apply(operation: uuid.UUID) -> uuid.UUID:
+        return service.reinstate_membership(
+            db, access, actor.account_id, membership_id, request_id=request_id(request)
+        ).membership_id
+
+    return run_operation(
+        db,
+        request,
+        response,
+        actor=actor.account_id,
+        scope=campaign_scope(access),
+        key=key,
+        body=None,
+        result_type="membership",
+        status=200,
+        apply=apply,
+        render=lambda m, _n: _member_view(service.get_member(db, access, _required(m))),
     )
-    db.commit()
-    return _member_view(item)
 
 
 # --- characters (spike) ---------------------------------------------------------------------
@@ -389,21 +504,42 @@ def reinstate_member(
 def create_character(
     body: CreateCharacterRequest,
     request: Request,
+    response: Response,
     access: Access,
     actor: CurrentActor,
     db: DbSession,
+    key: OperationKey,
 ) -> GmCharacterView:
-    character = service.create_character(
+    def apply(operation: uuid.UUID) -> uuid.UUID:
+        return service.create_character(
+            db,
+            access,
+            actor.account_id,
+            name=body.name,
+            gm_notes=body.gm_notes,
+            request_id=request_id(request),
+        ).id
+
+    def render(character_id: uuid.UUID | None, _new: bool) -> GmCharacterView:
+        view = _character_view(
+            access, service.get_character(db, access, actor.account_id, _required(character_id))
+        )
+        if not isinstance(view, GmCharacterView):  # pragma: no cover - GM-only route
+            raise ApiError(403, "forbidden", "You are not allowed to perform this action.")
+        return view
+
+    return run_operation(
         db,
-        access,
-        actor.account_id,
-        name=body.name,
-        gm_notes=body.gm_notes,
-        request_id=request_id(request),
-    )
-    db.commit()
-    return GmCharacterView(
-        id=character.id, name=character.name, gm_notes=character.gm_notes, assigned_account_ids=[]
+        request,
+        response,
+        actor=actor.account_id,
+        scope=campaign_scope(access),
+        key=key,
+        body=body,
+        result_type="character",
+        status=201,
+        apply=apply,
+        render=render,
     )
 
 
@@ -412,19 +548,43 @@ def assign_character(
     character_id: uuid.UUID,
     body: AssignCharacterRequest,
     request: Request,
+    response: Response,
     access: Access,
     actor: CurrentActor,
     db: DbSession,
+    key: OperationKey,
 ) -> AssignmentView:
-    assignment = service.assign_character(
-        db, access, actor.account_id, character_id, body.account_id, request_id=request_id(request)
-    )
-    db.commit()
-    return AssignmentView(
-        id=assignment.id,
-        character_id=assignment.character_id,
-        account_id=assignment.account_id,
-        status="active",
+    def apply(operation: uuid.UUID) -> uuid.UUID:
+        return service.assign_character(
+            db,
+            access,
+            actor.account_id,
+            character_id,
+            body.account_id,
+            request_id=request_id(request),
+        ).id
+
+    def render(assignment_id: uuid.UUID | None, _new: bool) -> AssignmentView:
+        a = service.get_assignment(db, access, _required(assignment_id))
+        return AssignmentView(
+            id=a.id,
+            character_id=a.character_id,
+            account_id=a.account_id,
+            status="revoked" if a.status == "revoked" else "active",
+        )
+
+    return run_operation(
+        db,
+        request,
+        response,
+        actor=actor.account_id,
+        scope=campaign_scope(access),
+        key=key,
+        body=body,
+        result_type="character_assignment",
+        status=201,
+        apply=apply,
+        render=render,
     )
 
 

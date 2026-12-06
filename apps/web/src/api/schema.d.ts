@@ -1086,9 +1086,9 @@ export interface components {
             id: string;
             /**
              * Token
-             * @description Shown once; only its hash is stored.
+             * @description Shown once; only its hash is stored. Null when the request is a replay.
              */
-            token: string;
+            token: string | null;
         };
         /**
          * InvitationView

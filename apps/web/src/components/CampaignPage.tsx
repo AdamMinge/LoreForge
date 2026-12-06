@@ -101,7 +101,8 @@ function GmCampaignPanel({ campaign }: { campaign: Schemas["GmCampaignView"] }) 
   async function invite() {
     await run(async () => {
       const created = await endpoints.createInvitation(campaign.id);
-      setInviteUrl(`${window.location.origin}/#/invite/${created.token}`);
+      // A replayed (retried) request never returns the secret again: "" marks "created, link lost".
+      setInviteUrl(created.token ? `${window.location.origin}/#/invite/${created.token}` : "");
     });
   }
 
@@ -151,6 +152,12 @@ function GmCampaignPanel({ campaign }: { campaign: Schemas["GmCampaignView"] }) 
       {inviteUrl && (
         <p>
           Send this single-use link to one player (it is shown only once): <code>{inviteUrl}</code>
+        </p>
+      )}
+      {inviteUrl === "" && (
+        <p role="alert">
+          The invitation was created, but its link can no longer be shown. Revoke it below and
+          create a new one.
         </p>
       )}
       <h4>Invitations</h4>

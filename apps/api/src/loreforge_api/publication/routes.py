@@ -5,13 +5,16 @@ Player read paths live separately (``/handouts`` and ``/feed``) and only ever bu
 """
 
 import uuid
+from collections.abc import Callable
 from datetime import datetime
 from typing import Literal
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, Field
 
 from loreforge_api.campaigns.routes import Access
+from loreforge_api.errors import ApiError
+from loreforge_api.operations.http import OperationKey, campaign_scope, run_operation
 from loreforge_api.publication import service
 from loreforge_api.publication.service import Audience, PublishableField
 from loreforge_api.schemas import StrictRequest
@@ -132,19 +135,65 @@ def preview_publication(body: PublishRequest, access: Access, db: DbSession) -> 
     return PreviewView(source_revision=source_revision, player_view=content_view(content))
 
 
+def _operation(
+    db: DbSession,
+    request: Request,
+    response: Response,
+    access: Access,
+    actor: CurrentActor,
+    key: uuid.UUID,
+    body: BaseModel,
+    status: int,
+    apply: Callable[[uuid.UUID], service.GmPublicationItem],
+) -> GmPublicationView:
+    def render(publication_id: uuid.UUID | None, _new: bool) -> GmPublicationView:
+        if publication_id is None:  # pragma: no cover - always recorded
+            raise ApiError(500, "internal_error", "The operation has no recorded result.")
+        return _view(service.get_publication(db, access, publication_id))
+
+    return run_operation(
+        db,
+        request,
+        response,
+        actor=actor.account_id,
+        scope=campaign_scope(access),
+        key=key,
+        body=body,
+        result_type="publication",
+        status=status,
+        apply=lambda operation: apply(operation).publication.id,
+        render=render,
+    )
+
+
 @router.post("/campaigns/{campaign_id}/publications", status_code=201)
 def publish(
     body: PublishRequest,
     request: Request,
+    response: Response,
     access: Access,
     actor: CurrentActor,
     db: DbSession,
+    key: OperationKey,
 ) -> GmPublicationView:
-    item = service.publish(
-        db, access, actor.account_id, body.source_id, body.spec(), request_id=request_id(request)
+    return _operation(
+        db,
+        request,
+        response,
+        access,
+        actor,
+        key,
+        body,
+        201,
+        lambda _op: service.publish(
+            db,
+            access,
+            actor.account_id,
+            body.source_id,
+            body.spec(),
+            request_id=request_id(request),
+        ),
     )
-    db.commit()
-    return _view(item)
 
 
 @router.get("/campaigns/{campaign_id}/publications/{publication_id}")
@@ -157,21 +206,31 @@ def republish(
     publication_id: uuid.UUID,
     body: RepublishRequest,
     request: Request,
+    response: Response,
     access: Access,
     actor: CurrentActor,
     db: DbSession,
+    key: OperationKey,
 ) -> GmPublicationView:
-    item = service.republish(
+    return _operation(
         db,
+        request,
+        response,
         access,
-        actor.account_id,
-        publication_id,
-        body.expected_revision,
-        body.spec(),
-        request_id=request_id(request),
+        actor,
+        key,
+        body,
+        200,
+        lambda _op: service.republish(
+            db,
+            access,
+            actor.account_id,
+            publication_id,
+            body.expected_revision,
+            body.spec(),
+            request_id=request_id(request),
+        ),
     )
-    db.commit()
-    return _view(item)
 
 
 @router.post("/campaigns/{campaign_id}/publications/{publication_id}/audience")
@@ -179,22 +238,32 @@ def change_audience(
     publication_id: uuid.UUID,
     body: ChangeAudienceRequest,
     request: Request,
+    response: Response,
     access: Access,
     actor: CurrentActor,
     db: DbSession,
+    key: OperationKey,
 ) -> GmPublicationView:
-    item = service.change_audience(
+    return _operation(
         db,
+        request,
+        response,
         access,
-        actor.account_id,
-        publication_id,
-        body.expected_revision,
-        body.audience,
-        tuple(body.membership_ids),
-        request_id=request_id(request),
+        actor,
+        key,
+        body,
+        200,
+        lambda _op: service.change_audience(
+            db,
+            access,
+            actor.account_id,
+            publication_id,
+            body.expected_revision,
+            body.audience,
+            tuple(body.membership_ids),
+            request_id=request_id(request),
+        ),
     )
-    db.commit()
-    return _view(item)
 
 
 @router.post("/campaigns/{campaign_id}/publications/{publication_id}/unpublish")
@@ -202,17 +271,27 @@ def unpublish(
     publication_id: uuid.UUID,
     body: UnpublishRequest,
     request: Request,
+    response: Response,
     access: Access,
     actor: CurrentActor,
     db: DbSession,
+    key: OperationKey,
 ) -> GmPublicationView:
-    item = service.unpublish(
+    return _operation(
         db,
+        request,
+        response,
         access,
-        actor.account_id,
-        publication_id,
-        body.expected_revision,
-        request_id=request_id(request),
+        actor,
+        key,
+        body,
+        200,
+        lambda _op: service.unpublish(
+            db,
+            access,
+            actor.account_id,
+            publication_id,
+            body.expected_revision,
+            request_id=request_id(request),
+        ),
     )
-    db.commit()
-    return _view(item)

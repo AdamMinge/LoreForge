@@ -78,6 +78,24 @@ test("GM can create an invitation link that is shown once", async () => {
   expect(await screen.findByText(/#\/invite\/tok123/)).toBeInTheDocument();
 });
 
+test("a replayed invitation never shows a broken link", async () => {
+  mockApi({
+    [`GET /api/v1/campaigns/${CID}`]: () =>
+      json(200, { role: "gm", id: CID, name: "Campaign A", gm_notes: "", revision: 1 }),
+    [`GET /api/v1/campaigns/${CID}/members`]: () => json(200, []),
+    [`GET /api/v1/campaigns/${CID}/characters`]: () => json(200, []),
+    [`GET /api/v1/campaigns/${CID}/invitations`]: () => json(200, []),
+    ...gmPublishingRoutes,
+    // A retried request whose first attempt already committed: the secret is not replayed.
+    [`POST /api/v1/campaigns/${CID}/invitations`]: () =>
+      json(201, { id: "i1", campaign_id: CID, token: null, expires_at: "2030-01-01T00:00:00Z" }),
+  });
+  render(<CampaignPage campaignId={CID} />);
+  await userEvent.click(await screen.findByRole("button", { name: "Create invitation link" }));
+  expect(await screen.findByText(/link can no longer be shown/)).toBeInTheDocument();
+  expect(screen.queryByText(/invite\/null/)).not.toBeInTheDocument();
+});
+
 const gmCampaign = { role: "gm", id: CID, name: "Campaign A", gm_notes: "", revision: 1 };
 
 test("GM can reinstate a revoked member", async () => {

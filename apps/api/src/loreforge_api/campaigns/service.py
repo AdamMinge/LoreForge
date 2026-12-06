@@ -210,6 +210,20 @@ def revoke_invitation(
     return _invitation_item(invitation, now)
 
 
+def get_invitation_item(
+    db: Session, access: CampaignAccess, invitation_id: uuid.UUID
+) -> InvitationItem:
+    authorize(access, CampaignAction.MANAGE_INVITATIONS)
+    invitation = db.scalars(
+        select(Invitation).where(
+            Invitation.id == invitation_id, Invitation.campaign_id == access.campaign.id
+        )
+    ).one_or_none()
+    if invitation is None:
+        raise NOT_FOUND
+    return _invitation_item(invitation, datetime.now(UTC))
+
+
 @dataclass(frozen=True)
 class ClaimedInvitation:
     id: uuid.UUID
@@ -316,6 +330,19 @@ def list_members(db: Session, access: CampaignAccess) -> list[MemberItem]:
         .order_by(Membership.created_at, Membership.id)
     ).all()
     return [MemberItem(m.id, m.account_id, name, m.status) for m, name in rows]
+
+
+def get_member(db: Session, access: CampaignAccess, membership_id: uuid.UUID) -> MemberItem:
+    authorize(access, CampaignAction.MANAGE_MEMBERS)
+    row = db.execute(
+        select(Membership, Account.display_name)
+        .join(Account, Account.id == Membership.account_id)
+        .where(Membership.id == membership_id, Membership.campaign_id == access.campaign.id)
+    ).one_or_none()
+    if row is None:
+        raise NOT_FOUND
+    membership, name = row
+    return MemberItem(membership.id, membership.account_id, name, membership.status)
 
 
 def revoke_membership(
@@ -508,6 +535,21 @@ def _assignees(db: Session, character_ids: list[uuid.UUID]) -> dict[uuid.UUID, l
     for character_id, account_id in rows:
         result[character_id].append(account_id)
     return result
+
+
+def get_assignment(
+    db: Session, access: CampaignAccess, assignment_id: uuid.UUID
+) -> CharacterAssignment:
+    authorize(access, CampaignAction.MANAGE_CHARACTERS)
+    assignment = db.scalars(
+        select(CharacterAssignment).where(
+            CharacterAssignment.id == assignment_id,
+            CharacterAssignment.campaign_id == access.campaign.id,
+        )
+    ).one_or_none()
+    if assignment is None:
+        raise NOT_FOUND
+    return assignment
 
 
 def list_characters(db: Session, access: CampaignAccess, actor: uuid.UUID) -> list[CharacterItem]:

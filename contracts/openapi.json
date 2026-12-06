@@ -958,9 +958,16 @@
             "type": "string"
           },
           "token": {
-            "description": "Shown once; only its hash is stored.",
-            "title": "Token",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Shown once; only its hash is stored. Null when the request is a replay.",
+            "title": "Token"
           }
         },
         "required": [
