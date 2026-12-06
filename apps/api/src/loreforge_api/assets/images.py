@@ -7,10 +7,9 @@ metadata (EXIF/GPS, text chunks, comments, ICC/XMP) can survive.
 """
 
 import io
-import warnings
 from dataclasses import dataclass
 
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageOps, UnidentifiedImageError
 
 # Pillow format name -> (media type, save options)
 _FORMATS: dict[str, tuple[str, dict[str, object]]] = {
@@ -35,25 +34,26 @@ class SanitizedImage:
 
 def sanitize_image(raw: bytes, *, max_pixels: int) -> SanitizedImage:
     try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", Image.DecompressionBombWarning)
-            with Image.open(io.BytesIO(raw), formats=list(_FORMATS)) as image:
-                fmt = image.format
-                if fmt not in _FORMATS:  # pragma: no cover - restricted by ``formats``
-                    raise InvalidImageError(fmt)
-                width, height = image.size
-                if width < 1 or height < 1 or width * height > max_pixels:
-                    raise InvalidImageError("pixel limit")
-                image.seek(0)  # first frame only for animated images
-                has_alpha = image.mode in _ALPHA_MODES or "transparency" in image.info
-                mode = "RGBA" if has_alpha and fmt != "JPEG" else "RGB"
-                pixels = image.convert(mode)
+        # The explicit pixel check below runs before decoding, so no process-global warning
+        # filter is needed (warnings.catch_warnings is not thread-safe in a threadpool).
+        with Image.open(io.BytesIO(raw), formats=list(_FORMATS)) as image:
+            fmt = image.format
+            if fmt not in _FORMATS:  # pragma: no cover - restricted by ``formats``
+                raise InvalidImageError(fmt)
+            width, height = image.size
+            if width < 1 or height < 1 or width * height > max_pixels:
+                raise InvalidImageError("pixel limit")
+            image.seek(0)  # first frame only for animated images
+            # Apply the EXIF orientation now, because the EXIF itself is discarded below.
+            upright = ImageOps.exif_transpose(image) or image
+            has_alpha = upright.mode in _ALPHA_MODES or "transparency" in upright.info
+            mode = "RGBA" if has_alpha and fmt != "JPEG" else "RGB"
+            pixels = upright.convert(mode)
     except InvalidImageError:
         raise
     except (
         UnidentifiedImageError,
         Image.DecompressionBombError,
-        Image.DecompressionBombWarning,
         OSError,
         ValueError,
         SyntaxError,
@@ -65,4 +65,4 @@ def sanitize_image(raw: bytes, *, max_pixels: int) -> SanitizedImage:
     media_type, options = _FORMATS[fmt]
     out = io.BytesIO()
     clean.save(out, format=fmt, **options)
-    return SanitizedImage(out.getvalue(), media_type, width, height)
+    return SanitizedImage(out.getvalue(), media_type, clean.width, clean.height)

@@ -39,7 +39,12 @@ def create_entry(app: FastAPI, campaign_id: uuid.UUID, **overrides: str) -> dict
 
 
 def publish_body(entry_id: str, **overrides: object) -> dict[str, object]:
-    return {"source_id": entry_id, "fields": ["summary"], "audience": "all_players"} | overrides
+    return {
+        "source_id": entry_id,
+        "expected_source_revision": 1,
+        "fields": ["summary"],
+        "audience": "all_players",
+    } | overrides
 
 
 # --- lore entries (GM-only authoring) -----------------------------------------------------------
@@ -128,16 +133,19 @@ def test_preview_is_exactly_the_stored_player_view_and_persists_nothing(
     preview = client.post(f"{base}/preview", json=body, headers=headers)
     assert preview.status_code == 200, preview.text
     assert preview.json() == {
-        "title": "Old Mill",
-        "summary": "A ruined mill by the river.",
-        "body": "Locals avoid it after dark.",
-        "has_asset": False,
+        "source_revision": 1,
+        "player_view": {
+            "title": "Old Mill",
+            "summary": "A ruined mill by the river.",
+            "body": "Locals avoid it after dark.",
+            "has_asset": False,
+        },
     }
     assert db.scalar(select(Publication.id)) is None
 
     published = client.post(base, json=body, headers=headers)
     assert published.status_code == 201, published.text
-    assert published.json()["player_view"] == preview.json()
+    assert published.json()["player_view"] == preview.json()["player_view"]
     assert SECRET_MARKER not in str(published.json()["player_view"])
 
 
@@ -242,6 +250,28 @@ def test_source_from_another_campaign_cannot_be_published(app: FastAPI, world: W
     assert r.status_code == 404
 
 
+def test_publish_refuses_a_source_changed_since_the_preview(
+    app: FastAPI, world: World, db: Session
+) -> None:
+    """07-ux: the GM confirms exactly what was previewed; a concurrent edit is a conflict."""
+    client, headers = gm(app)
+    entry = create_entry(app, world.campaign_a)
+    base = f"{API}/campaigns/{world.campaign_a}/publications"
+    body = publish_body(entry["id"])
+    assert client.post(f"{base}/preview", json=body, headers=headers).status_code == 200
+    client.patch(  # e.g. another tab
+        f"{API}/campaigns/{world.campaign_a}/lore/{entry['id']}",
+        json={"expected_revision": 1, "summary": f"{SECRET_MARKER} pasted by mistake"},
+        headers=headers,
+    )
+    for suffix in ("", "/preview"):
+        r = client.post(f"{base}{suffix}", json=body, headers=headers)
+        assert r.status_code == 409, suffix
+        assert r.json()["error"]["code"] == "source_changed"
+        assert SECRET_MARKER not in r.text
+    assert db.scalar(select(Publication.id)) is None
+
+
 # --- snapshot semantics -------------------------------------------------------------------------
 
 
@@ -275,7 +305,12 @@ def test_republish_replaces_snapshot_with_current_source(app: FastAPI, world: Wo
     )
     r = client.post(
         f"{base}/{pub['id']}/republish",
-        json={"expected_revision": 1, "fields": ["summary"], "audience": "all_players"},
+        json={
+            "expected_revision": 1,
+            "expected_source_revision": 2,
+            "fields": ["summary"],
+            "audience": "all_players",
+        },
         headers=headers,
     )
     assert r.status_code == 200, r.text
@@ -285,7 +320,12 @@ def test_republish_replaces_snapshot_with_current_source(app: FastAPI, world: Wo
 
     conflict = client.post(
         f"{base}/{pub['id']}/republish",
-        json={"expected_revision": 1, "fields": [], "audience": "all_players"},
+        json={
+            "expected_revision": 1,
+            "expected_source_revision": 2,
+            "fields": [],
+            "audience": "all_players",
+        },
         headers=headers,
     )
     assert conflict.status_code == 409
@@ -405,7 +445,12 @@ def _gm_routes(world: World, entry_id: str, pub_id: str) -> list[tuple[str, str,
         (
             "POST",
             f"{API}/campaigns/{a}/publications/{pub_id}/republish",
-            {"expected_revision": 1, "fields": [], "audience": "all_players"},
+            {
+                "expected_revision": 1,
+                "expected_source_revision": 1,
+                "fields": [],
+                "audience": "all_players",
+            },
         ),
         (
             "POST",

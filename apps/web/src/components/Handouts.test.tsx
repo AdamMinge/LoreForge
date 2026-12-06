@@ -11,7 +11,6 @@ const handout = {
   summary: "Ale is cheap",
   body: null,
   has_asset: false,
-  revision: 1,
   published_at: "2026-12-07T10:00:00Z",
 };
 
@@ -96,5 +95,27 @@ test("handout images load only from the handout's protected asset URL", async ()
   mockApi({ [FEED]: () => feedResponse('"e1"', [{ ...handout, has_asset: true }]) });
   render(<Handouts campaignId={CID} intervalMs={60_000} onRevoked={() => {}} />);
   const img = await screen.findByRole("img", { name: "Tavern Rumour" });
-  expect(img).toHaveAttribute("src", `/api/v1/campaigns/${CID}/handouts/p1/asset`);
+  // The URL changes with every (re)publication, so a replaced image is never shown stale.
+  expect(img).toHaveAttribute(
+    "src",
+    `/api/v1/campaigns/${CID}/handouts/p1/asset?v=${encodeURIComponent(handout.published_at)}`,
+  );
+});
+
+test("401 (signed out elsewhere or expired) clears the view and stops polling", async () => {
+  const signedOut = vi.fn();
+  window.addEventListener("loreforge:unauthenticated", signedOut);
+  const calls = mockApi({
+    [FEED]: sequence(
+      () => feedResponse('"e1"'),
+      () => json(401, { error: { code: "unauthenticated", message: "Sign in.", request_id: "r" } }),
+    ),
+  });
+  render(<Handouts campaignId={CID} intervalMs={5} onRevoked={() => {}} />);
+  await waitFor(() => expect(signedOut).toHaveBeenCalled());
+  expect(screen.queryByText("Tavern Rumour")).not.toBeInTheDocument();
+  const count = calls.length;
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(calls.length).toBe(count);
+  window.removeEventListener("loreforge:unauthenticated", signedOut);
 });

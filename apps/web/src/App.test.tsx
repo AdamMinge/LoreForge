@@ -77,3 +77,15 @@ test("invitation link offers account creation to anonymous visitors", async () =
     new_account: { email: "dave@example.test", password: "a-long-password-1", display_name: "Dave" },
   });
 });
+
+test("an expired session anywhere returns the app to the sign-in form", async () => {
+  const calls = mockApi({
+    "GET /api/v1/me": () => json(200, me),
+    "GET /api/v1/campaigns": () =>
+      json(401, { error: { code: "unauthenticated", message: "Authentication is required." } }),
+  });
+  render(<App />);
+  expect(await screen.findByLabelText("E-mail")).toBeInTheDocument();
+  expect(screen.queryByText(/Signed in as/)).not.toBeInTheDocument();
+  expect(calls.filter((c) => c.url === "/api/v1/me")).toHaveLength(1); // no refresh loop
+});

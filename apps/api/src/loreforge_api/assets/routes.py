@@ -11,6 +11,7 @@ from starlette.concurrency import run_in_threadpool
 from loreforge_api.assets import service
 from loreforge_api.assets.models import Asset
 from loreforge_api.assets.storage import AssetStore
+from loreforge_api.campaigns.policy import CampaignAction, authorize
 from loreforge_api.campaigns.routes import Access
 from loreforge_api.db import new_id
 from loreforge_api.security import CurrentActor, DbSession, request_id, settings_of
@@ -96,8 +97,11 @@ async def upload_asset(
     label: Annotated[str, Query(min_length=1, max_length=200)],
 ) -> GmAssetView:
     """Raw image body (PNG, JPEG or WebP; the declared Content-Type is not trusted)."""
+    authorize(access, CampaignAction.MANAGE_ASSETS)  # before reading up to asset_max_bytes
     settings = settings_of(request)
     store = store_of(request)
+    # Return the pooled connection while a (possibly slow) client streams the body.
+    await run_in_threadpool(db.rollback)
     raw = await _read_capped(request, settings.asset_max_bytes)
     asset_id = new_id()
 

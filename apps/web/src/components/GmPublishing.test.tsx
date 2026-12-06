@@ -49,7 +49,10 @@ function routes(extra: Record<string, (body: unknown) => Response> = {}) {
 test("preview shows the server's exact player view, never the GM secret", async () => {
   const calls = routes({
     [`POST ${BASE}/publications/preview`]: () =>
-      json(200, { title: "Old Mill", summary: "A ruined mill", body: null, has_asset: false }),
+      json(200, {
+        source_revision: 2,
+        player_view: { title: "Old Mill", summary: "A ruined mill", body: null, has_asset: false },
+      }),
     [`POST ${BASE}/publications`]: () => json(201, publication),
   });
   render(<GmPublishing campaignId={CID} members={members} />);
@@ -59,6 +62,7 @@ test("preview shows the server's exact player view, never the GM secret", async 
   await userEvent.click(within(form).getByLabelText("Include summary"));
   await userEvent.click(within(form).getByLabelText("Selected players"));
   await userEvent.click(within(form).getByLabelText("Alice"));
+  expect(within(form).getByRole("button", { name: "Publish" })).toBeDisabled(); // preview first
   await userEvent.click(within(form).getByRole("button", { name: "Preview" }));
 
   const preview = await screen.findByRole("region", { name: "Player preview" });
@@ -67,6 +71,7 @@ test("preview shows the server's exact player view, never the GM secret", async 
   const sent = calls.find((c) => c.url.endsWith("/publications/preview"))!.body;
   expect(sent).toEqual({
     source_id: "e1",
+    expected_source_revision: 2,
     fields: ["summary"],
     audience: "selected",
     membership_ids: ["m1"],
@@ -78,10 +83,41 @@ test("preview shows the server's exact player view, never the GM secret", async 
   expect(publish?.body).toEqual(sent);
 });
 
-test("stale publications are flagged and can be republished or unpublished", async () => {
+test("republish goes through a fresh preview of the current source", async () => {
   const calls = routes({
+    [`POST ${BASE}/publications/preview`]: () =>
+      json(200, {
+        source_revision: 2,
+        player_view: { title: "Old Mill", summary: "A ruined mill", body: null, has_asset: false },
+      }),
     [`POST ${BASE}/publications/p1/republish`]: () =>
       json(200, { ...publication, stale: false, revision: 4 }),
+  });
+  render(<GmPublishing campaignId={CID} members={members} />);
+  const list = await screen.findByRole("list", { name: "Publications" });
+  await userEvent.click(within(list).getByRole("button", { name: "Republish Old Mill" }));
+  const form = screen.getByRole("form", { name: "Republish Old Mill" });
+  expect(within(form).getByLabelText("Include summary")).toBeChecked(); // prefilled
+  expect(within(form).getByLabelText("Alice")).toBeChecked();
+  const confirm = within(form).getByRole("button", { name: "Republish" });
+  expect(confirm).toBeDisabled();
+  await userEvent.click(within(form).getByRole("button", { name: "Preview" }));
+  expect(await screen.findByRole("region", { name: "Player preview" })).toHaveTextContent(
+    "A ruined mill",
+  );
+  await userEvent.click(confirm);
+  expect(calls.find((c) => c.url.endsWith("/p1/republish"))?.body).toEqual({
+    expected_revision: 3,
+    expected_source_revision: 2,
+    fields: ["summary"],
+    audience: "selected",
+    membership_ids: ["m1"],
+    asset_id: null,
+  });
+});
+
+test("stale publications are flagged and can be unpublished", async () => {
+  const calls = routes({
     [`POST ${BASE}/publications/p1/unpublish`]: () =>
       json(200, { ...publication, status: "unpublished", revision: 4 }),
   });
@@ -90,14 +126,6 @@ test("stale publications are flagged and can be republished or unpublished", asy
   expect(within(list).getByText(/source changed since publishing/i)).toBeInTheDocument();
   expect(within(list).getByText(/Alice/)).toBeInTheDocument();
 
-  await userEvent.click(within(list).getByRole("button", { name: "Republish Old Mill" }));
-  expect(calls.find((c) => c.url.endsWith("/p1/republish"))?.body).toEqual({
-    expected_revision: 3,
-    fields: ["summary"],
-    audience: "selected",
-    membership_ids: ["m1"],
-    asset_id: null,
-  });
   await userEvent.click(within(list).getByRole("button", { name: "Unpublish Old Mill" }));
   expect(calls.find((c) => c.url.endsWith("/p1/unpublish"))?.body).toEqual({
     expected_revision: 3,

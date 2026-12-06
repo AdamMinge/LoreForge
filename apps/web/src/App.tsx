@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ApiError, setCsrfToken, type Schemas } from "./api/client";
+import { ApiError, UNAUTHENTICATED_EVENT, setCsrfToken, type Schemas } from "./api/client";
 import { endpoints } from "./api/endpoints";
 import { CampaignList } from "./components/CampaignList";
 import { CampaignPage } from "./components/CampaignPage";
@@ -34,6 +34,16 @@ export function App() {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  useEffect(() => {
+    // The session ended elsewhere: drop all signed-in state (no /me refetch, so no loop).
+    const signedOut = () => {
+      setCsrfToken(null);
+      setAuth({ status: "anonymous" });
+    };
+    window.addEventListener(UNAUTHENTICATED_EVENT, signedOut);
+    return () => window.removeEventListener(UNAUTHENTICATED_EVENT, signedOut);
+  }, []);
 
   async function signOut() {
     try {

@@ -4,6 +4,9 @@ import type { components } from "./schema";
 
 export type Schemas = components["schemas"];
 
+/** Dispatched on any 401 `unauthenticated`: the session ended (sign-out elsewhere, expiry). */
+export const UNAUTHENTICATED_EVENT = "loreforge:unauthenticated";
+
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
@@ -69,6 +72,9 @@ async function parse<T>(response: Response): Promise<T> {
   if (!response.ok) {
     const error = (data as { error?: { code?: string; message?: string; request_id?: string } })
       ?.error;
+    if (response.status === 401 && error?.code === "unauthenticated") {
+      window.dispatchEvent(new Event(UNAUTHENTICATED_EVENT));
+    }
     throw new ApiError(
       response.status,
       error?.code ?? "http_error",

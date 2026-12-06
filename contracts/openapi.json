@@ -659,13 +659,10 @@
             "type": "string"
           },
           "published_at": {
+            "description": "Changes only when the GM (re)publishes.",
             "format": "date-time",
             "title": "Published At",
             "type": "string"
-          },
-          "revision": {
-            "title": "Revision",
-            "type": "integer"
           },
           "summary": {
             "anyOf": [
@@ -689,7 +686,6 @@
           "summary",
           "body",
           "has_asset",
-          "revision",
           "published_at"
         ],
         "title": "HandoutView",
@@ -944,6 +940,24 @@
         "title": "PlayerCharacterView",
         "type": "object"
       },
+      "PreviewView": {
+        "properties": {
+          "player_view": {
+            "$ref": "#/components/schemas/HandoutContentView"
+          },
+          "source_revision": {
+            "description": "Send back as expected_source_revision.",
+            "title": "Source Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "source_revision",
+          "player_view"
+        ],
+        "title": "PreviewView",
+        "type": "object"
+      },
       "PublishRequest": {
         "additionalProperties": false,
         "properties": {
@@ -966,6 +980,12 @@
             ],
             "title": "Audience",
             "type": "string"
+          },
+          "expected_source_revision": {
+            "description": "Source revision shown in the preview; 409 source_changed if stale.",
+            "minimum": 1.0,
+            "title": "Expected Source Revision",
+            "type": "integer"
           },
           "fields": {
             "description": "Opt-in fields besides the always-published title. GM secrets are never publishable.",
@@ -996,6 +1016,7 @@
           }
         },
         "required": [
+          "expected_source_revision",
           "audience",
           "source_id"
         ],
@@ -1167,6 +1188,12 @@
             "title": "Expected Revision",
             "type": "integer"
           },
+          "expected_source_revision": {
+            "description": "Source revision shown in the preview; 409 source_changed if stale.",
+            "minimum": 1.0,
+            "title": "Expected Source Revision",
+            "type": "integer"
+          },
           "fields": {
             "description": "Opt-in fields besides the always-published title. GM secrets are never publishable.",
             "items": {
@@ -1191,6 +1218,7 @@
           }
         },
         "required": [
+          "expected_source_revision",
           "audience",
           "expected_revision"
         ],
@@ -2909,7 +2937,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HandoutContentView"
+                  "$ref": "#/components/schemas/PreviewView"
                 }
               }
             },

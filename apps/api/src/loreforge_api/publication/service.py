@@ -32,6 +32,7 @@ MAX_AUDIENCE = 100
 
 @dataclass(frozen=True)
 class PublishSpec:
+    expected_source_revision: int  # the source revision the GM previewed
     fields: frozenset[PublishableField]
     audience: Audience
     membership_ids: tuple[uuid.UUID, ...]
@@ -70,6 +71,20 @@ def _invalid_audience() -> ApiError:
         "invalid_audience",
         "Choose all players, or one or more active members of this campaign.",
     )
+
+
+def _previewed_source(
+    db: Session, access: CampaignAccess, source_id: uuid.UUID, spec: PublishSpec
+) -> LoreEntry:
+    """The source, provided it is still exactly the revision the GM previewed (07-ux)."""
+    entry = get_entry(db, access, source_id)
+    if entry.revision != spec.expected_source_revision:
+        raise ApiError(
+            409,
+            "source_changed",
+            "The source changed since you previewed it. Preview again before publishing.",
+        )
+    return entry
 
 
 def snapshot_of(entry: LoreEntry, fields: frozenset[PublishableField]) -> dict[str, str]:
@@ -171,13 +186,13 @@ def _audit(
 
 def preview(
     db: Session, access: CampaignAccess, source_id: uuid.UUID, spec: PublishSpec
-) -> HandoutContent:
-    """The exact player content that ``publish`` would store. Persists nothing."""
+) -> tuple[int, HandoutContent]:
+    """(source revision, exact player content) that ``publish`` would store. Persists nothing."""
     authorize(access, CampaignAction.MANAGE_PUBLICATIONS)
-    entry = get_entry(db, access, source_id)
+    entry = _previewed_source(db, access, source_id, spec)
     _audience_members(db, access, spec.audience, spec.membership_ids)
     _check_asset(db, access, spec.asset_id)
-    return content_of(snapshot_of(entry, spec.fields), spec.asset_id)
+    return entry.revision, content_of(snapshot_of(entry, spec.fields), spec.asset_id)
 
 
 def publish(
@@ -190,7 +205,7 @@ def publish(
     request_id: str | None,
 ) -> GmPublicationItem:
     authorize(access, CampaignAction.MANAGE_PUBLICATIONS)
-    entry = get_entry(db, access, source_id)
+    entry = _previewed_source(db, access, source_id, spec)
     members = _audience_members(db, access, spec.audience, spec.membership_ids)
     _check_asset(db, access, spec.asset_id)
     snapshot = snapshot_of(entry, spec.fields)
@@ -246,7 +261,7 @@ def republish(
     # Lock order everywhere: memberships, then publications (as revocation does).
     members = _audience_members(db, access, spec.audience, spec.membership_ids)
     publication = _locked_publication(db, access, publication_id, expected_revision)
-    entry = get_entry(db, access, publication.source_id)
+    entry = _previewed_source(db, access, publication.source_id, spec)
     _check_asset(db, access, spec.asset_id)
     snapshot = snapshot_of(entry, spec.fields)
     publication.snapshot = snapshot
@@ -386,6 +401,7 @@ def remove_member_from_audiences(
             PublicationAudience.membership_id == membership_id,
             Publication.campaign_id == access.campaign.id,
         )
+        .order_by(Publication.id)  # deterministic lock order: concurrent revocations
         .with_for_update(of=Publication)
     ).all()
     db.execute(

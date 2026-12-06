@@ -18,6 +18,7 @@ export function GmPublishing({ campaignId, members }: { campaignId: string; memb
   const [assets, setAssets] = useState<Schemas["GmAssetView"][]>([]);
   const [editing, setEditing] = useState<string | null>(null);
   const [publishing, setPublishing] = useState<string | null>(null);
+  const [republishing, setRepublishing] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
 
   const reload = useCallback(async () => {
@@ -87,10 +88,14 @@ export function GmPublishing({ campaignId, members }: { campaignId: string; memb
                 entry={entry}
                 members={members.filter((m) => m.status === "active")}
                 assets={assets}
-                onPublish={(body) =>
-                  run(() => endpoints.publish(campaignId, body)).then(
-                    (ok) => ok && setPublishing(null),
-                  )
+                onConfirm={(expectedSourceRevision, settings) =>
+                  run(() =>
+                    endpoints.publish(campaignId, {
+                      source_id: entry.id,
+                      expected_source_revision: expectedSourceRevision,
+                      ...settings,
+                    }),
+                  ).then((ok) => ok && setPublishing(null))
                 }
                 onError={setError}
               />
@@ -117,22 +122,31 @@ export function GmPublishing({ campaignId, members }: { campaignId: string; memb
             {p.audience === "all_players" ? "all players" : p.membership_ids.map(nameOf).join(", ") || "nobody"}
             {p.stale && <em> — source changed since publishing</em>}{" "}
             <button type="button" aria-label={`Republish ${p.source_title}`}
-              onClick={() =>
-                run(() =>
-                  endpoints.republish(campaignId, p.id, {
-                    expected_revision: p.revision,
-                    fields: p.fields,
-                    audience: p.audience,
-                    membership_ids: p.membership_ids,
-                    asset_id: p.asset_id,
-                  }),
-                )
-              }>Republish</button>
+              onClick={() => setRepublishing(republishing === p.id ? null : p.id)}>Republish…</button>
             {p.status === "published" && (
               <button type="button" aria-label={`Unpublish ${p.source_title}`}
                 onClick={() => run(() => endpoints.unpublish(campaignId, p.id, p.revision))}>
                 Unpublish
               </button>
+            )}
+            {republishing === p.id && entries.some((e) => e.id === p.source_id) && (
+              <PublishForm
+                campaignId={campaignId}
+                entry={entries.find((e) => e.id === p.source_id)!}
+                members={members.filter((m) => m.status === "active")}
+                assets={assets}
+                republish={p}
+                onConfirm={(expectedSourceRevision, settings) =>
+                  run(() =>
+                    endpoints.republish(campaignId, p.id, {
+                      expected_revision: p.revision,
+                      expected_source_revision: expectedSourceRevision,
+                      ...settings,
+                    }),
+                  ).then((ok) => ok && setRepublishing(null))
+                }
+                onError={setError}
+              />
             )}
           </li>
         ))}
@@ -176,19 +190,28 @@ function LoreForm(props: {
   );
 }
 
+type PublishSettings = Omit<Schemas["PublishRequest"], "source_id" | "expected_source_revision">;
+
+/** Choose fields/audience/image, preview the exact player view, then confirm. Confirming
+ * sends the previewed source revision, so a concurrent source edit is a 409, not a leak. */
 function PublishForm(props: {
   campaignId: string;
   entry: Entry;
   members: Member[];
   assets: Schemas["GmAssetView"][];
-  onPublish: (body: Schemas["PublishRequest"]) => Promise<unknown>;
+  republish?: Publication;
+  onConfirm: (expectedSourceRevision: number, settings: PublishSettings) => Promise<unknown>;
   onError: (error: unknown) => void;
 }) {
-  const [fields, setFields] = useState<Set<Field>>(new Set());
-  const [audience, setAudience] = useState<"all_players" | "selected">("all_players");
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [assetId, setAssetId] = useState("");
-  const [preview, setPreview] = useState<Schemas["HandoutContentView"] | null>(null);
+  const initial = props.republish;
+  const [fields, setFields] = useState<Set<Field>>(new Set(initial?.fields ?? []));
+  const [audience, setAudience] = useState<"all_players" | "selected">(
+    initial?.audience ?? "all_players",
+  );
+  const [selected, setSelected] = useState<Set<string>>(new Set(initial?.membership_ids ?? []));
+  const [assetId, setAssetId] = useState(initial?.asset_id ?? "");
+  const [preview, setPreview] = useState<Schemas["PreviewView"] | null>(null);
+  const verb = initial ? "Republish" : "Publish";
 
   const toggle = <T,>(set: Set<T>, value: T) => {
     const next = new Set(set);
@@ -196,25 +219,33 @@ function PublishForm(props: {
     else next.add(value);
     return next;
   };
-  const body = (): Schemas["PublishRequest"] => ({
-    source_id: props.entry.id,
+  const settings = (): PublishSettings => ({
     fields: (["summary", "body"] as const).filter((f) => fields.has(f)),
     audience,
-    membership_ids: audience === "selected" ? props.members.map((m) => m.membership_id).filter((id) => selected.has(id)) : [],
+    membership_ids:
+      audience === "selected"
+        ? props.members.map((m) => m.membership_id).filter((id) => selected.has(id))
+        : [],
     asset_id: assetId || null,
   });
   const change = () => setPreview(null); // any change invalidates the shown preview
 
   async function showPreview() {
     try {
-      setPreview(await endpoints.previewPublication(props.campaignId, body()));
+      setPreview(
+        await endpoints.previewPublication(props.campaignId, {
+          source_id: props.entry.id,
+          expected_source_revision: props.entry.revision,
+          ...settings(),
+        }),
+      );
     } catch (err) {
       props.onError(err);
     }
   }
 
   return (
-    <form aria-label={`Publish ${props.entry.title}`} onSubmit={(e) => e.preventDefault()}>
+    <form aria-label={`${verb} ${props.entry.title}`} onSubmit={(e) => e.preventDefault()}>
       <fieldset onChange={change}>
         <legend>Published fields (the title is always shown; the GM secret never is)</legend>
         {(["summary", "body"] as const).map((f) => (
@@ -254,14 +285,19 @@ function PublishForm(props: {
         </select>
       </label>
       <button type="button" onClick={() => void showPreview()}>Preview</button>
-      <button type="button" onClick={() => void props.onPublish(body())}>Publish</button>
+      <button type="button" disabled={!preview}
+        onClick={() => preview && void props.onConfirm(preview.source_revision, settings())}>
+        {verb}
+      </button>
       {preview && (
         <section aria-label="Player preview">
           <p>Players will see exactly this:</p>
-          <h4>{preview.title}</h4>
-          {preview.summary && <p>{preview.summary}</p>}
-          {preview.body && <p style={{ whiteSpace: "pre-wrap" }}>{preview.body}</p>}
-          {preview.has_asset && <p>(with the selected image)</p>}
+          <h4>{preview.player_view.title}</h4>
+          {preview.player_view.summary && <p>{preview.player_view.summary}</p>}
+          {preview.player_view.body && (
+            <p style={{ whiteSpace: "pre-wrap" }}>{preview.player_view.body}</p>
+          )}
+          {preview.player_view.has_asset && <p>(with the selected image)</p>}
         </section>
       )}
     </form>

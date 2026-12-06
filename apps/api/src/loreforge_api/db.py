@@ -43,7 +43,11 @@ def make_engine(settings: Settings) -> Engine:
         connect_args={
             "connect_timeout": settings.db_connect_timeout_seconds,
             # Bounds every statement so a stalled database cannot pin request threads.
-            "options": f"-c statement_timeout={settings.db_statement_timeout_ms}",
+            # Bound both running statements and stalled requests holding a transaction.
+            "options": (
+                f"-c statement_timeout={settings.db_statement_timeout_ms} "
+                "-c idle_in_transaction_session_timeout=30000"
+            ),
         },
     )
 

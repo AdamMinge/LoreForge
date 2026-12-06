@@ -900,10 +900,9 @@ export interface components {
             /**
              * Published At
              * Format: date-time
+             * @description Changes only when the GM (re)publishes.
              */
             published_at: string;
-            /** Revision */
-            revision: number;
             /** Summary */
             summary: string | null;
             /** Title */
@@ -1041,6 +1040,15 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** PreviewView */
+        PreviewView: {
+            player_view: components["schemas"]["HandoutContentView"];
+            /**
+             * Source Revision
+             * @description Send back as expected_source_revision.
+             */
+            source_revision: number;
+        };
         /** PublishRequest */
         PublishRequest: {
             /** Asset Id */
@@ -1050,6 +1058,11 @@ export interface components {
              * @enum {string}
              */
             audience: "all_players" | "selected";
+            /**
+             * Expected Source Revision
+             * @description Source revision shown in the preview; 409 source_changed if stale.
+             */
+            expected_source_revision: number;
             /**
              * Fields
              * @description Opt-in fields besides the always-published title. GM secrets are never publishable.
@@ -1129,6 +1142,11 @@ export interface components {
             audience: "all_players" | "selected";
             /** Expected Revision */
             expected_revision: number;
+            /**
+             * Expected Source Revision
+             * @description Source revision shown in the preview; 409 source_changed if stale.
+             */
+            expected_source_revision: number;
             /**
              * Fields
              * @description Opt-in fields besides the always-published title. GM secrets are never publishable.
@@ -2195,7 +2213,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HandoutContentView"];
+                    "application/json": components["schemas"]["PreviewView"];
                 };
             };
             /** @description Validation Error */

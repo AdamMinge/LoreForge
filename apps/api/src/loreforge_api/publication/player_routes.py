@@ -25,8 +25,8 @@ class HandoutView(BaseModel):
     summary: str | None
     body: str | None
     has_asset: bool
-    revision: int
-    published_at: datetime
+    # No revision: it would also count GM-private audience changes (co-recipient leak).
+    published_at: datetime = Field(description="Changes only when the GM (re)publishes.")
 
 
 class FeedView(BaseModel):
@@ -48,7 +48,6 @@ def _view(handout: reads.Handout) -> HandoutView:
         summary=c.summary,
         body=c.body,
         has_asset=c.has_asset,
-        revision=handout.revision,
         published_at=handout.published_at,
     )
 

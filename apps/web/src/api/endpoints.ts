@@ -63,7 +63,7 @@ export const endpoints = {
   publications: (campaignId: string) =>
     api<Schemas["GmPublicationView"][]>(`/campaigns/${id(campaignId)}/publications`),
   previewPublication: (campaignId: string, body: Schemas["PublishRequest"]) =>
-    api<Schemas["HandoutContentView"]>(`/campaigns/${id(campaignId)}/publications/preview`, {
+    api<Schemas["PreviewView"]>(`/campaigns/${id(campaignId)}/publications/preview`, {
       method: "POST",
       body,
     }),

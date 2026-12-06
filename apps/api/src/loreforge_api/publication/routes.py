@@ -29,7 +29,15 @@ class HandoutContentView(BaseModel):
     has_asset: bool
 
 
+class PreviewView(BaseModel):
+    source_revision: int = Field(description="Send back as expected_source_revision.")
+    player_view: HandoutContentView
+
+
 class _PublishSettings(StrictRequest):
+    expected_source_revision: int = Field(
+        ge=1, description="Source revision shown in the preview; 409 source_changed if stale."
+    )
     fields: list[PublishableField] = Field(
         default_factory=list,
         max_length=2,
@@ -43,6 +51,7 @@ class _PublishSettings(StrictRequest):
 
     def spec(self) -> service.PublishSpec:
         return service.PublishSpec(
+            expected_source_revision=self.expected_source_revision,
             fields=frozenset(self.fields),
             audience=self.audience,
             membership_ids=tuple(self.membership_ids),
@@ -118,8 +127,9 @@ def list_publications(access: Access, db: DbSession) -> list[GmPublicationView]:
 
 
 @router.post("/campaigns/{campaign_id}/publications/preview")
-def preview_publication(body: PublishRequest, access: Access, db: DbSession) -> HandoutContentView:
-    return content_view(service.preview(db, access, body.source_id, body.spec()))
+def preview_publication(body: PublishRequest, access: Access, db: DbSession) -> PreviewView:
+    source_revision, content = service.preview(db, access, body.source_id, body.spec())
+    return PreviewView(source_revision=source_revision, player_view=content_view(content))
 
 
 @router.post("/campaigns/{campaign_id}/publications", status_code=201)

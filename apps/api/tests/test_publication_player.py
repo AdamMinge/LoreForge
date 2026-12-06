@@ -71,7 +71,12 @@ def published(app: FastAPI, world: World) -> Published:
         gm,
         token,
         f"/campaigns/{a}/publications",
-        {"source_id": e_all, "fields": ["summary"], "audience": "all_players"},
+        {
+            "source_id": e_all,
+            "expected_source_revision": 1,
+            "fields": ["summary"],
+            "audience": "all_players",
+        },
     )
     pub_alice = _post(
         gm,
@@ -79,6 +84,7 @@ def published(app: FastAPI, world: World) -> Published:
         f"/campaigns/{a}/publications",
         {
             "source_id": e_alice,
+            "expected_source_revision": 1,
             "fields": ["summary", "body"],
             "audience": "selected",
             "membership_ids": [str(world.membership_alice)],
@@ -88,7 +94,12 @@ def published(app: FastAPI, world: World) -> Published:
         gm,
         token,
         f"/campaigns/{b}/publications",
-        {"source_id": e_b, "fields": ["summary"], "audience": "all_players"},
+        {
+            "source_id": e_b,
+            "expected_source_revision": 1,
+            "fields": ["summary"],
+            "audience": "all_players",
+        },
     )
     return Published(e_all, e_alice, e_draft, pub_all["id"], pub_alice["id"], pub_b["id"])
 
@@ -135,9 +146,8 @@ def test_handout_projection_has_only_published_fields(
         "summary",
         "body",
         "has_asset",
-        "revision",
         "published_at",
-    }
+    }  # no revision: audience-only changes must not be observable
     assert (handout["summary"], handout["body"]) == ("Ale is cheap tonight", None)
     assert published.entry_all not in r.text
 
@@ -259,6 +269,7 @@ def test_feed_etag_does_not_change_for_updates_the_player_cannot_see(
         f"/campaigns/{a}/publications/{published.pub_alice}/republish",
         {
             "expected_revision": 1,
+            "expected_source_revision": 1,
             "fields": ["summary"],
             "audience": "selected",
             "membership_ids": [str(world.membership_alice)],
@@ -276,6 +287,34 @@ def test_feed_etag_does_not_change_for_updates_the_player_cannot_see(
     changed = alice.get(f"{API}/campaigns/{a}/feed", headers={"If-None-Match": alice_etag})
     assert changed.status_code == 200
     assert SECRET_MARKER not in changed.text
+
+
+def test_co_recipient_cannot_observe_audience_changes(
+    app: FastAPI, world: World, published: Published
+) -> None:
+    """Who else can see a handout is GM-private: Alice's view and ETag must not change
+    when Bob is added to (or, by revocation, removed from) her handout's audience."""
+    a = world.campaign_a
+    alice, _ = signed_in(app, "alice")
+    path = f"{API}/campaigns/{a}/feed"
+    first = alice.get(path)
+    etag = first.headers["ETag"]
+    gm, token = signed_in(app, "gm")
+    _post(
+        gm,
+        token,
+        f"/campaigns/{a}/publications/{published.pub_alice}/audience",
+        {
+            "expected_revision": 1,
+            "audience": "selected",
+            "membership_ids": [str(world.membership_alice), str(world.membership_bob)],
+        },
+    )
+    assert alice.get(path, headers={"If-None-Match": etag}).status_code == 304
+    gm.post(f"{API}/campaigns/{a}/members/{world.membership_bob}/revoke", headers=csrf(token))
+    assert alice.get(path, headers={"If-None-Match": etag}).status_code == 304
+    single = alice.get(f"{API}/campaigns/{a}/handouts/{published.pub_alice}").json()
+    assert single == next(h for h in first.json()["handouts"] if h["id"] == published.pub_alice)
 
 
 def test_explicit_gm_operations_change_what_players_see_next(
@@ -317,6 +356,7 @@ def test_revoked_member_gets_404_on_every_player_read(
         f"/campaigns/{a}/handouts/{published.pub_all}",
         f"/campaigns/{a}/handouts/{published.pub_all}/related",
         f"/campaigns/{a}/handouts/search?q=ale",
+        f"/campaigns/{a}/handouts/{published.pub_all}/asset",
     ):
         assert alice.get(f"{API}{path}").status_code == 404, path
 
@@ -348,6 +388,7 @@ def test_no_private_or_unaddressed_content_reaches_any_player_read(
     for c in (a, b):
         paths += [f"/campaigns/{c}/handouts/{i}" for i in ids]
         paths += [f"/campaigns/{c}/handouts/{i}/related" for i in ids]
+        paths += [f"/campaigns/{c}/handouts/{i}/asset" for i in ids]
         paths += [
             f"/campaigns/{c}/handouts/search?q={q}"
             for q in ("vampire", "lair", "draft", "bridge", "hidden", "Ruin")

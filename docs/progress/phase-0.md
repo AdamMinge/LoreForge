@@ -7,8 +7,8 @@ Plan: [phase-0-plan.md](phase-0-plan.md). Status values: not started / in progre
 |---|---|---|---|---|---|
 | P0-01 | Compose + web/API/PostgreSQL skeleton, migration, env template, health, HTTPS plan | **verified** (local dev) | [evidence/P0-01.md](evidence/P0-01.md) | [0001](../adr/0001-phase0-toolchain-and-repository-layout.md) accepted for Phase 0; [0002](../adr/0002-deployment-and-https-plan.md) proposed | — |
 | P0-02 | Invite/account/session and authorization spike | **verified** (local dev; review fixes applied) | [evidence/P0-02.md](evidence/P0-02.md) | [0003](../adr/0003-authentication-and-sessions.md), [0004](../adr/0004-authorization-policy.md) accepted for Phase 0 | HTTPS cookie and proxy client-IP re-validation in P0-07 |
-| P0-03 | Publication + concurrent clients prototype | **in progress** (T1 schema done) | — | 0005, 0006 (to write) | T2: lore + publication services and GM API ([p0-03-plan.md](p0-03-plan.md)) |
-| P0-04 | Transactional operation/revision/history spike | not started | — | — | Depends on P0-02 |
+| P0-03 | Publication + concurrent clients prototype | **verified** (local dev; review fixes applied) | [evidence/P0-03.md](evidence/P0-03.md) | [0005](../adr/0005-publication-strategy.md), [0006](../adr/0006-live-refresh.md) accepted for Phase 0 | Remote latency re-measurement and poll rate limits in P0-07 |
+| P0-04 | Transactional operation/revision/history spike | **in progress** (plan written) | — | 0007 (to write) | T1: operation core + migration ([p0-04-plan.md](p0-04-plan.md)) |
 | P0-05 | Python mechanics probe | not started | — | — | Depends on P0-04 |
 | P0-06 | AI structured extraction/retrieval probe | not started | — | — | Depends on P0-04; mock provider first |
 | P0-07 | Deployment/reconnect/job recovery | not started | — | 0002 to validate | Needs the remote-access decision |
@@ -21,6 +21,7 @@ Plan: [phase-0-plan.md](phase-0-plan.md). Status values: not started / in progre
 | SEC-08 | `test_health_has_request_id_and_no_store`, `test_ready_ok_after_upgrade` | `Cache-Control: no-store` on API responses | Player projections, downloads, notifications |
 | SEC-10 | `test_unhandled_error_is_generic_and_has_request_id`, `test_ready_reports_unavailable_database_without_leaking_dsn` | Exception text and DSN redacted from responses and logs | Tokens/passwords/prompts once those exist |
 | SEC-07 | `test_validation_error_is_structured_422`, `test_validation_messages_never_echo_input_characters`, `test_fake_actor_and_role_fields_are_rejected`, `test_every_unsafe_route_is_session_checked_or_explicitly_public`, `test_unsafe_request_from_untrusted_origin_is_rejected`, `test_concurrent_login_attempts_cannot_exceed_the_limit` | Unexpected fields rejected; fixed field messages; CSRF token + origin on every unsafe route; atomic rate limits | HTML, uploads |
+| SEC-03/04/05 | `test_publication_player.py`, `test_assets.py`, `test_publication_gm.py`; e2e `p0-03-publication.spec.ts` | Published snapshots only; targeted audience; search, relations, assets and ETags scoped; source edits never leak | Shared timeline (Phase 1); history and exports (P0-04, Phase 1) |
 | SEC-01/02 | `test_inaccessible_campaign_is_indistinguishable_from_missing`, `test_player_cannot_use_gm_operations`, `test_revocation_is_effective_on_next_request`, `test_revoked_member_cannot_rejoin_with_an_unused_invitation` | Campaign scope, default deny, revocation | Worlds/timelines (Phase 1) |
 
 ## Open decisions (need project owner / GM input)
@@ -33,6 +34,7 @@ Plan: [phase-0-plan.md](phase-0-plan.md). Status values: not started / in progre
 
 ## Log
 
+- 2026-12-07: P0-03 implemented (T1–T6) and verified: 177 API, 32 web, 2 e2e. Publish→visible median 2.8 s with 3 s polling, so SSE is not built (ADR-0006). Independent review: 0 critical, 3 important and 4 minor findings, all fixed test-first or documented. P0-04 plan written.
 - 2026-12-07: P0-02 security review: 6 findings fixed test-first (revoked-member rejoin, invitation list/revoke, atomic and lockout-resistant login throttle, read-only session lookup, `__Host-` cookie, audit target). P0-03 plan written; T1 schema committed.
 - 2026-12-06: P0-02 implemented and verified (99 API, 17 web, 1 e2e).
 - 2026-12-06: P0-01 independently reviewed; 8 findings fixed or accepted (see evidence). Local git initialized. P0-02 plan written ([p0-02-plan.md](p0-02-plan.md)).

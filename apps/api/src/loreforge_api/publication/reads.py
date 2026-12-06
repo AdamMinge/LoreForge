@@ -34,7 +34,6 @@ MAX_RESULTS = 200
 class Handout:
     id: uuid.UUID
     content: HandoutContent
-    revision: int
     published_at: datetime
 
 
@@ -66,7 +65,7 @@ def _visible(access: CampaignAccess) -> Select[Publication]:
 
 
 def _handout(p: Publication) -> Handout:
-    return Handout(p.id, content_of(p.snapshot, p.asset_id), p.revision, p.published_at)
+    return Handout(p.id, content_of(p.snapshot, p.asset_id), p.published_at)
 
 
 def feed(db: Session, access: CampaignAccess) -> list[Handout]:

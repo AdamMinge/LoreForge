@@ -30,6 +30,15 @@ def png(width: int = 8, height: int = 6, *, text: str | None = None, mode: str =
     return out.getvalue()
 
 
+def jpeg_rotated() -> bytes:
+    """A 10x20 JPEG whose EXIF says "rotate 90° clockwise to display" (orientation 6)."""
+    exif = Image.Exif()
+    exif[0x0112] = 6
+    out = io.BytesIO()
+    Image.new("RGB", (10, 20), "blue").save(out, format="JPEG", exif=exif)
+    return out.getvalue()
+
+
 def jpeg_with_gps(marker: str) -> bytes:
     image = Image.new("RGB", (10, 10), "red")
     exif = Image.Exif()
@@ -77,6 +86,7 @@ def publish_with_asset(
         f"{API}/campaigns/{a}/publications",
         json={
             "source_id": entry["id"],
+            "expected_source_revision": 1,
             "audience": "selected",
             "membership_ids": [str(membership)],
             "asset_id": asset_id,
@@ -136,6 +146,19 @@ def test_metadata_is_stripped_by_reencoding(app: FastAPI, world: World) -> None:
             assert dict(image.getexif()) == {}
             assert "Comment" not in image.info
             assert "comment" not in image.info
+
+
+def test_exif_orientation_is_applied_before_it_is_stripped(app: FastAPI, world: World) -> None:
+    gm, token = signed_in(app, "gm")
+    asset = upload(gm, token, world.campaign_a, jpeg_rotated()).json()
+    assert (asset["width"], asset["height"]) == (20, 10)
+
+
+def test_player_upload_is_refused_before_the_body_is_read(app: FastAPI, world: World) -> None:
+    """Authorization precedes reading up to 10 MiB, so players cannot tie up the server."""
+    alice, token = signed_in(app, "alice")
+    r = upload(alice, token, world.campaign_a, b"\x00" * (11 * 1024 * 1024))
+    assert r.status_code == 403  # not 413: the body size is never considered
 
 
 def test_oversized_upload_is_rejected(app: FastAPI, world: World) -> None:
@@ -211,13 +234,30 @@ def test_player_fetches_asset_only_through_a_publication_visible_to_them(
     assert alice.get(path).status_code == 404
 
 
+def test_handout_asset_is_denied_to_outsiders_revoked_members_and_wrong_ids(
+    app: FastAPI, world: World
+) -> None:
+    a = world.campaign_a
+    asset = uploaded(app, a)
+    pub = publish_with_asset(app, world, asset["id"], world.membership_alice)
+    alice, _ = signed_in(app, "alice")
+    oscar, _ = signed_in(app, "oscar")
+    base = f"{API}/campaigns/{a}/handouts"
+    assert oscar.get(f"{base}/{pub['id']}/asset").status_code == 404
+    assert alice.get(f"{base}/{asset['id']}/asset").status_code == 404  # asset ID as handout ID
+    assert alice.get(f"{base}/{pub['source_id']}/asset").status_code == 404
+    gm, token = signed_in(app, "gm")
+    gm.post(f"{API}/campaigns/{a}/members/{world.membership_alice}/revoke", headers=csrf(token))
+    assert alice.get(f"{base}/{pub['id']}/asset").status_code == 404
+
+
 def test_handout_without_asset_has_no_asset_route(app: FastAPI, world: World) -> None:
     gm, token = signed_in(app, "gm")
     a = world.campaign_a
     entry = gm.post(f"{API}/campaigns/{a}/lore", json={"title": "T"}, headers=csrf(token)).json()
     pub = gm.post(
         f"{API}/campaigns/{a}/publications",
-        json={"source_id": entry["id"], "audience": "all_players"},
+        json={"source_id": entry["id"], "expected_source_revision": 1, "audience": "all_players"},
         headers=csrf(token),
     ).json()
     alice, _ = signed_in(app, "alice")
@@ -231,7 +271,12 @@ def test_asset_from_another_campaign_cannot_be_attached(app: FastAPI, world: Wor
     entry = gm.post(f"{API}/campaigns/{a}/lore", json={"title": "T"}, headers=csrf(token)).json()
     r = gm.post(
         f"{API}/campaigns/{a}/publications",
-        json={"source_id": entry["id"], "audience": "all_players", "asset_id": asset_b["id"]},
+        json={
+            "source_id": entry["id"],
+            "expected_source_revision": 1,
+            "audience": "all_players",
+            "asset_id": asset_b["id"],
+        },
         headers=csrf(token),
     )
     assert r.status_code == 422

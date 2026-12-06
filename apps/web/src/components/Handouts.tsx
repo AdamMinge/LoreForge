@@ -35,6 +35,11 @@ export function Handouts({ campaignId, intervalMs = 3000, onRevoked }: Props) {
         setConnectionLost(false);
       } catch (error) {
         if (cancelled) return;
+        if (error instanceof ApiError && error.status === 401) {
+          // Signed out or expired (the app returns to sign-in): drop the view and stop.
+          setHandouts(null);
+          return;
+        }
         if (error instanceof ApiError && error.status === 404) {
           // Access was revoked (or never existed): drop everything we hold and stop.
           etag = null;
@@ -76,7 +81,7 @@ export function Handouts({ campaignId, intervalMs = 3000, onRevoked }: Props) {
                 {h.body && <p style={{ whiteSpace: "pre-wrap" }}>{h.body}</p>}
                 {h.has_asset && (
                   <img
-                    src={handoutAssetUrl(campaignId, h.id)}
+                    src={`${handoutAssetUrl(campaignId, h.id)}?v=${encodeURIComponent(h.published_at)}`}
                     alt={h.title}
                     style={{ maxWidth: "100%" }}
                   />

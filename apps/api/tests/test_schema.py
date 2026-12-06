@@ -226,3 +226,9 @@ def test_search_vector_is_generated_from_search_text_only(db: Session) -> None:
     )
     assert db.execute(match, {"q": "harbour"}).scalar_one() == 1
     assert db.execute(match, {"q": "dragon"}).scalar_one() == 0
+
+
+def test_transactions_left_idle_are_terminated(engine: Engine) -> None:
+    """A stalled request cannot hold a pooled connection (and its locks) indefinitely."""
+    with engine.connect() as conn:
+        assert conn.execute(text("SHOW idle_in_transaction_session_timeout")).scalar() == "30s"
