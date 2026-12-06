@@ -11,6 +11,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Query, Request, Response
 from pydantic import BaseModel, Field
 
+from loreforge_api.assets.routes import image_response, store_of
 from loreforge_api.campaigns.routes import Access
 from loreforge_api.publication import reads
 from loreforge_api.security import DbSession
@@ -103,3 +104,15 @@ def related_handouts(
         )
         for link in reads.related(db, access, publication_id)
     ]
+
+
+@router.get(
+    "/campaigns/{campaign_id}/handouts/{publication_id}/asset",
+    response_class=Response,
+    responses={200: {"content": {"image/*": {}}}},
+)
+def handout_asset(
+    publication_id: uuid.UUID, request: Request, access: Access, db: DbSession
+) -> Response:
+    """The handout's image, only if the handout is published to the caller."""
+    return image_response(store_of(request), reads.handout_asset(db, access, publication_id))

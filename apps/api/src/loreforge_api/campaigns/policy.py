@@ -31,6 +31,7 @@ class CampaignAction(StrEnum):
     VIEW_OWN_CHARACTERS = "characters.view_own"
     MANAGE_LORE = "lore.manage"  # GM-private source content
     MANAGE_PUBLICATIONS = "publications.manage"  # preview/publish/republish/audience/unpublish
+    MANAGE_ASSETS = "assets.manage"  # upload/list/fetch raw (GM-private) assets
     VIEW_PUBLISHED = "publications.view"  # player: only publications addressed to them
 
 

@@ -68,7 +68,11 @@ class ApiError(Exception):
 
 
 def _security_headers(request_id: str) -> dict[str, str]:
-    return {REQUEST_ID_HEADER: request_id, "cache-control": "no-store"}
+    return {
+        REQUEST_ID_HEADER: request_id,
+        "cache-control": "no-store",
+        "x-content-type-options": "nosniff",
+    }
 
 
 def error_response(
@@ -117,7 +121,8 @@ class RequestContextMiddleware:
                 headers = [
                     (k, v)
                     for k, v in message.get("headers", [])
-                    if k.lower() not in (b"x-request-id", b"cache-control")
+                    if k.lower()
+                    not in (b"x-request-id", b"cache-control", b"x-content-type-options")
                 ]
                 headers += [
                     (k.encode(), v.encode()) for k, v in _security_headers(request_id).items()

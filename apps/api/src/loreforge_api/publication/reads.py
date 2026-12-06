@@ -15,6 +15,7 @@ from typing import Any, Literal
 from sqlalchemy import ColumnElement, Select, and_, exists, false, func, or_, select, true
 from sqlalchemy.orm import Session, aliased
 
+from loreforge_api.assets.models import Asset
 from loreforge_api.campaigns.policy import (
     NOT_FOUND,
     CampaignAccess,
@@ -94,6 +95,21 @@ def _visible_publication(
 
 def get_handout(db: Session, access: CampaignAccess, publication_id: uuid.UUID) -> Handout:
     return _handout(_visible_publication(db, access, publication_id))
+
+
+def handout_asset(db: Session, access: CampaignAccess, publication_id: uuid.UUID) -> Asset:
+    """The image of a publication visible to the caller; 404 if none (same as hidden)."""
+    publication = _visible_publication(db, access, publication_id)
+    if publication.asset_id is None:
+        raise NOT_FOUND
+    asset = db.scalars(
+        select(Asset).where(
+            Asset.id == publication.asset_id, Asset.campaign_id == access.campaign.id
+        )
+    ).one_or_none()
+    if asset is None:  # pragma: no cover - guaranteed by the composite foreign key
+        raise NOT_FOUND
+    return asset
 
 
 def search(db: Session, access: CampaignAccess, query: str) -> list[Handout]:

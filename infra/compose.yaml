@@ -45,6 +45,9 @@ services:
   api:
     image: loreforge/api:dev
     environment: *api-env
+    volumes:
+      # Private uploaded assets (never served statically); back up with the database (P0-08).
+      - asset-data:/var/lib/loreforge/assets
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -68,3 +71,4 @@ services:
 
 volumes:
   db-data:
+  asset-data:

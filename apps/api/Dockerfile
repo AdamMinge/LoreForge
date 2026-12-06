@@ -14,7 +14,8 @@ COPY alembic.ini ./
 COPY src ./src
 RUN uv sync --frozen --no-dev --no-editable
 
-RUN useradd --system --uid 10001 --no-create-home loreforge
+RUN useradd --system --uid 10001 --no-create-home loreforge \
+    && install -d -o loreforge -g loreforge -m 0700 /var/lib/loreforge/assets
 USER loreforge
 EXPOSE 8000
 # Access log disabled: request lines can carry query strings (tokens). Structured,

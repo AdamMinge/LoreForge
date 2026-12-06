@@ -4,6 +4,7 @@ There are deliberately no defaults for credentials: the server refuses to start
 without an explicit database URL rather than falling back to a guessable one.
 """
 
+from pathlib import Path
 from typing import Literal, Self
 
 from pydantic import Field, SecretStr, model_validator
@@ -29,6 +30,10 @@ class Settings(BaseSettings):
     session_idle_minutes: int = Field(default=24 * 60, ge=5, le=24 * 60 * 30)
     invitation_default_hours: int = Field(default=72, ge=1, le=24 * 30)
     invitation_max_hours: int = Field(default=24 * 30, ge=1, le=24 * 30)
+    # Private asset storage: outside any served directory, never mounted statically.
+    asset_dir: Path = Path("/var/lib/loreforge/assets")
+    asset_max_bytes: int = Field(default=10 * 1024 * 1024, ge=1024, le=100 * 1024 * 1024)
+    asset_max_pixels: int = Field(default=40_000_000, ge=1, le=200_000_000)
     # "test_fast" lowers Argon2 cost for automated tests only.
     password_hash_profile: Literal["standard", "test_fast"] = "standard"  # noqa: S105
 
@@ -41,4 +46,6 @@ class Settings(BaseSettings):
                 raise ValueError("password_hash_profile must be 'standard' in production")
             if not self.allowed_origins:
                 raise ValueError("allowed_origins must be set in production")
+            if not self.asset_dir.is_absolute():
+                raise ValueError("asset_dir must be an absolute path in production")
         return self

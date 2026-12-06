@@ -1,6 +1,7 @@
 import os
 import uuid
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 from alembic import command
@@ -101,9 +102,15 @@ def database_url(admin_database_url: str, migrated_template: str) -> Iterator[st
 
 
 @pytest.fixture
-def db_settings(database_url: str) -> Settings:
+def asset_dir(tmp_path: Path) -> Path:
+    return tmp_path / "assets"
+
+
+@pytest.fixture
+def db_settings(database_url: str, asset_dir: Path) -> Settings:
     return Settings(
         database_url=database_url,
+        asset_dir=asset_dir,
         environment="test",
         allowed_origins=[TEST_ORIGIN],
         cookie_secure=False,

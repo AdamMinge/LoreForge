@@ -6,6 +6,8 @@ from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI
 
 from loreforge_api import health
+from loreforge_api.assets import routes as asset_routes
+from loreforge_api.assets.storage import AssetStore
 from loreforge_api.campaigns import routes as campaign_routes
 from loreforge_api.config import Settings
 from loreforge_api.db import make_engine
@@ -45,6 +47,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.engine = engine
     app.state.passwords = PasswordService(settings.password_hash_profile)
+    app.state.asset_store = AssetStore(settings.asset_dir)
     app.state.limiters = {
         "login_email_client": SlidingWindowLimiter(5, _FIFTEEN_MINUTES),
         "login_email": SlidingWindowLimiter(50, _FIFTEEN_MINUTES),
@@ -58,4 +61,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(lore_routes.router, prefix=API_PREFIX)
     app.include_router(publication_routes.router, prefix=API_PREFIX)
     app.include_router(handout_routes.router, prefix=API_PREFIX)
+    app.include_router(asset_routes.router, prefix=API_PREFIX)
     return app
