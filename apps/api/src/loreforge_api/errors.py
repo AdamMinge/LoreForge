@@ -57,12 +57,14 @@ class ApiError(Exception):
         code: str,
         message: str,
         headers: dict[str, str] | None = None,
+        fields: list[dict[str, Any]] | None = None,
     ) -> None:
         super().__init__(code)
         self.status_code = status_code
         self.code = code
         self.message = message
         self.headers = headers or {}
+        self.fields = fields
 
 
 def _security_headers(request_id: str) -> dict[str, str]:
@@ -170,7 +172,9 @@ async def _validation_exception_handler(request: Request, exc: Exception) -> JSO
 async def _api_error_handler(request: Request, exc: Exception) -> JSONResponse:
     if not isinstance(exc, ApiError):  # pragma: no cover - registration guard
         raise exc
-    response = error_response(exc.status_code, exc.code, exc.message, _request_id(request))
+    response = error_response(
+        exc.status_code, exc.code, exc.message, _request_id(request), exc.fields
+    )
     response.headers.update(exc.headers)
     return response
 

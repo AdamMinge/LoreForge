@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI
 
 from loreforge_api import health
+from loreforge_api.campaigns import routes as campaign_routes
 from loreforge_api.config import Settings
 from loreforge_api.db import make_engine
 from loreforge_api.errors import install_error_handling
@@ -49,4 +50,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     install_error_handling(app)
     app.include_router(health.router, prefix=API_PREFIX)
     app.include_router(identity_routes.router, prefix=API_PREFIX)
+    app.include_router(campaign_routes.router, prefix=API_PREFIX)
     return app

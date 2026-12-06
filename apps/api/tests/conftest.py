@@ -4,6 +4,7 @@ from collections.abc import Iterator
 
 import pytest
 from alembic import command
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.engine import make_url
@@ -11,9 +12,11 @@ from sqlalchemy.orm import Session
 
 from loreforge_api.config import Settings
 from loreforge_api.db import make_engine
+from loreforge_api.identity.passwords import PasswordService
 from loreforge_api.main import create_app
 from loreforge_api.migrations_runtime import alembic_config
 from tests.helpers import TEST_ORIGIN
+from tests.world import World, build_world
 
 
 @pytest.fixture
@@ -121,3 +124,24 @@ def engine(db_settings: Settings) -> Iterator[Engine]:
 def db(engine: Engine) -> Iterator[Session]:
     with Session(engine) as session:
         yield session
+
+
+@pytest.fixture
+def app(db_settings: Settings) -> Iterator[FastAPI]:
+    application = create_app(db_settings)
+    yield application
+    application.state.engine.dispose()
+
+
+@pytest.fixture
+def passwords(app: FastAPI) -> PasswordService:
+    service: PasswordService = app.state.passwords
+    return service
+
+
+@pytest.fixture
+def world(db: Session, db_settings: Settings, passwords: PasswordService) -> World:
+    """The synthetic fixture from 10-acceptance.md, built through the real services."""
+    built = build_world(db, db_settings, passwords)
+    db.commit()
+    return built

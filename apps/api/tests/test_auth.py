@@ -2,7 +2,6 @@
 
 import hashlib
 import io
-from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -24,19 +23,6 @@ from loreforge_api.main import create_app
 from tests.helpers import PASSWORD, TEST_ORIGIN, browser, csrf, login
 
 ALICE = "alice@example.test"
-
-
-@pytest.fixture
-def app(db_settings: Settings) -> Iterator[FastAPI]:
-    application = create_app(db_settings)
-    yield application
-    application.state.engine.dispose()
-
-
-@pytest.fixture
-def passwords(app: FastAPI) -> PasswordService:
-    service: PasswordService = app.state.passwords
-    return service
 
 
 @pytest.fixture
