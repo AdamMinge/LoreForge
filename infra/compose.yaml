@@ -1,0 +1,63 @@
+# Local development stack: PostgreSQL, one-shot migrations, API, web dev server.
+# Usage (from repo root):
+#   cp infra/.env.example infra/.env   # then set POSTGRES_PASSWORD
+#   docker compose -f infra/compose.yaml up -d --build
+# Host ports bind to 127.0.0.1 only. PostgreSQL has no host port at all.
+# This is NOT the remote/HTTPS deployment; see docs/adr/0002.
+name: loreforge
+
+x-api-env: &api-env
+  LOREFORGE_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:?set in infra/.env}:${POSTGRES_PASSWORD:?set in infra/.env}@db:5432/${POSTGRES_DB:?set in infra/.env}
+  LOREFORGE_ENVIRONMENT: ${LOREFORGE_ENVIRONMENT:-development}
+
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set in infra/.env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in infra/.env}
+      POSTGRES_DB: ${POSTGRES_DB:?set in infra/.env}
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  migrate:
+    image: loreforge/api:dev
+    build: ../apps/api
+    command: ["alembic", "-c", "alembic.ini", "upgrade", "head"]
+    environment: *api-env
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    image: loreforge/api:dev
+    environment: *api-env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:${LOREFORGE_API_HOST_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/ready', timeout=3)"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  web:
+    build: ../apps/web
+    environment:
+      LOREFORGE_API_PROXY_TARGET: http://api:8000
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${LOREFORGE_WEB_HOST_PORT:-5173}:5173"
+
+volumes:
+  db-data:
