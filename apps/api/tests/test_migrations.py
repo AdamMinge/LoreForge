@@ -118,3 +118,39 @@ def test_ready_distinguishes_query_errors_from_unreachable_database(
         "checks": {"database": "error", "migrations": "unknown"},
     }
     assert "unexpected" not in response.text
+
+
+def test_existing_lore_gets_a_baseline_revision(empty_database_url: str) -> None:
+    """0004 records each existing entry's current state; earlier states are not invented."""
+    config = alembic_config(empty_database_url)
+    command.upgrade(config, "0003_lore_publication_assets")
+    engine = make_engine(_settings(empty_database_url))
+    try:
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    """
+                    WITH a AS (
+                        INSERT INTO account (id, email, email_normalized, display_name,
+                                             password_hash)
+                        VALUES (gen_random_uuid(), 'gm@x.test', 'gm@x.test', 'GM', 'h')
+                        RETURNING id),
+                    w AS (
+                        INSERT INTO workspace (id, owner_account_id, name)
+                        SELECT gen_random_uuid(), id, 'W' FROM a RETURNING id),
+                    c AS (
+                        INSERT INTO campaign (id, workspace_id, name)
+                        SELECT gen_random_uuid(), id, 'C' FROM w RETURNING id)
+                    INSERT INTO lore_entry (id, campaign_id, title, gm_secret, revision)
+                    SELECT gen_random_uuid(), id, 'Mill', 'secret', 3 FROM c
+                    """
+                )
+            )
+        command.upgrade(config, "head")
+        with engine.connect() as conn:
+            rows = conn.execute(
+                text("SELECT kind, revision, title, gm_secret FROM lore_entry_revision")
+            ).all()
+        assert [tuple(r) for r in rows] == [("baseline", 3, "Mill", "secret")]
+    finally:
+        engine.dispose()

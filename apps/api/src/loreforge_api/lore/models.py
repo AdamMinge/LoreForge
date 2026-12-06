@@ -61,3 +61,30 @@ class LoreRelation(Base):
     label: Mapped[str] = mapped_column(String(100))
     player_visible: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     created_at: Mapped[datetime] = created_at_column()
+
+
+class LoreEntryRevision(Base):
+    """Immutable full copy of a lore entry at each revision (append-only by trigger)."""
+
+    __tablename__ = "lore_entry_revision"
+    __table_args__ = (
+        UniqueConstraint("entry_id", "revision"),
+        ForeignKeyConstraint(
+            ["campaign_id", "entry_id"], ["lore_entry.campaign_id", "lore_entry.id"]
+        ),
+        CheckConstraint("kind IN ('baseline', 'create', 'update', 'restore')", name="kind"),
+    )
+
+    id: Mapped[uuid.UUID] = id_column()
+    campaign_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    entry_id: Mapped[uuid.UUID] = mapped_column()
+    revision: Mapped[int] = mapped_column()
+    kind: Mapped[str] = mapped_column(String(16))
+    title: Mapped[str] = mapped_column(String(200))
+    summary: Mapped[str] = mapped_column(Text)
+    body: Mapped[str] = mapped_column(Text)
+    gm_secret: Mapped[str] = mapped_column(Text)
+    restored_from: Mapped[int | None] = mapped_column()
+    operation_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("operation.id"))
+    actor_account_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("account.id"))
+    recorded_at: Mapped[datetime] = created_at_column()
