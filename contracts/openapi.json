@@ -101,6 +101,39 @@
         "title": "CampaignSummary",
         "type": "object"
       },
+      "ChangeAudienceRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "audience": {
+            "enum": [
+              "all_players",
+              "selected"
+            ],
+            "title": "Audience",
+            "type": "string"
+          },
+          "expected_revision": {
+            "minimum": 1.0,
+            "title": "Expected Revision",
+            "type": "integer"
+          },
+          "membership_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Membership Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "expected_revision",
+          "audience"
+        ],
+        "title": "ChangeAudienceRequest",
+        "type": "object"
+      },
       "CreateCampaignRequest": {
         "additionalProperties": false,
         "properties": {
@@ -163,6 +196,73 @@
           }
         },
         "title": "CreateInvitationRequest",
+        "type": "object"
+      },
+      "CreateLoreEntryRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "body": {
+            "default": "",
+            "maxLength": 100000,
+            "title": "Body",
+            "type": "string"
+          },
+          "gm_secret": {
+            "default": "",
+            "maxLength": 100000,
+            "title": "Gm Secret",
+            "type": "string"
+          },
+          "summary": {
+            "default": "",
+            "maxLength": 20000,
+            "title": "Summary",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "title": "CreateLoreEntryRequest",
+        "type": "object"
+      },
+      "CreateRelationRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "from_entry_id": {
+            "format": "uuid",
+            "title": "From Entry Id",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "player_visible": {
+            "default": false,
+            "title": "Player Visible",
+            "type": "boolean"
+          },
+          "to_entry_id": {
+            "format": "uuid",
+            "title": "To Entry Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from_entry_id",
+          "to_entry_id",
+          "label"
+        ],
+        "title": "CreateRelationRequest",
         "type": "object"
       },
       "GmCampaignView": {
@@ -233,6 +333,191 @@
         "title": "GmCharacterView",
         "type": "object"
       },
+      "GmLoreEntryView": {
+        "properties": {
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "gm_secret": {
+            "title": "Gm Secret",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "summary",
+          "body",
+          "gm_secret",
+          "revision",
+          "updated_at"
+        ],
+        "title": "GmLoreEntryView",
+        "type": "object"
+      },
+      "GmPublicationView": {
+        "properties": {
+          "asset_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asset Id"
+          },
+          "audience": {
+            "enum": [
+              "all_players",
+              "selected"
+            ],
+            "title": "Audience",
+            "type": "string"
+          },
+          "fields": {
+            "items": {
+              "enum": [
+                "summary",
+                "body"
+              ],
+              "type": "string"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "membership_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Membership Ids",
+            "type": "array"
+          },
+          "player_view": {
+            "$ref": "#/components/schemas/HandoutContentView"
+          },
+          "published_at": {
+            "format": "date-time",
+            "title": "Published At",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "source_id": {
+            "format": "uuid",
+            "title": "Source Id",
+            "type": "string"
+          },
+          "source_revision": {
+            "title": "Source Revision",
+            "type": "integer"
+          },
+          "source_title": {
+            "description": "Current GM title of the source (GM-only).",
+            "title": "Source Title",
+            "type": "string"
+          },
+          "stale": {
+            "description": "The source changed after this snapshot was taken.",
+            "title": "Stale",
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "published",
+              "unpublished"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "source_id",
+          "source_title",
+          "source_revision",
+          "stale",
+          "status",
+          "audience",
+          "membership_ids",
+          "fields",
+          "asset_id",
+          "revision",
+          "published_at",
+          "player_view"
+        ],
+        "title": "GmPublicationView",
+        "type": "object"
+      },
+      "GmRelationView": {
+        "properties": {
+          "from_entry_id": {
+            "format": "uuid",
+            "title": "From Entry Id",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "player_visible": {
+            "title": "Player Visible",
+            "type": "boolean"
+          },
+          "to_entry_id": {
+            "format": "uuid",
+            "title": "To Entry Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "from_entry_id",
+          "to_entry_id",
+          "label",
+          "player_visible"
+        ],
+        "title": "GmRelationView",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -244,6 +529,49 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HandoutContentView": {
+        "description": "Exactly the content a player receives for a publication (and what preview shows).",
+        "properties": {
+          "body": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Body"
+          },
+          "has_asset": {
+            "title": "Has Asset",
+            "type": "boolean"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "summary",
+          "body",
+          "has_asset"
+        ],
+        "title": "HandoutContentView",
         "type": "object"
       },
       "HealthResponse": {
@@ -495,6 +823,64 @@
         "title": "PlayerCharacterView",
         "type": "object"
       },
+      "PublishRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "asset_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asset Id"
+          },
+          "audience": {
+            "enum": [
+              "all_players",
+              "selected"
+            ],
+            "title": "Audience",
+            "type": "string"
+          },
+          "fields": {
+            "description": "Opt-in fields besides the always-published title. GM secrets are never publishable.",
+            "items": {
+              "enum": [
+                "summary",
+                "body"
+              ],
+              "type": "string"
+            },
+            "maxItems": 2,
+            "title": "Fields",
+            "type": "array"
+          },
+          "membership_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Membership Ids",
+            "type": "array"
+          },
+          "source_id": {
+            "format": "uuid",
+            "title": "Source Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "audience",
+          "source_id"
+        ],
+        "title": "PublishRequest",
+        "type": "object"
+      },
       "ReadinessChecks": {
         "properties": {
           "database": {
@@ -597,6 +983,143 @@
           "account"
         ],
         "title": "RedeemInvitationResponse",
+        "type": "object"
+      },
+      "RepublishRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "asset_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asset Id"
+          },
+          "audience": {
+            "enum": [
+              "all_players",
+              "selected"
+            ],
+            "title": "Audience",
+            "type": "string"
+          },
+          "expected_revision": {
+            "minimum": 1.0,
+            "title": "Expected Revision",
+            "type": "integer"
+          },
+          "fields": {
+            "description": "Opt-in fields besides the always-published title. GM secrets are never publishable.",
+            "items": {
+              "enum": [
+                "summary",
+                "body"
+              ],
+              "type": "string"
+            },
+            "maxItems": 2,
+            "title": "Fields",
+            "type": "array"
+          },
+          "membership_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Membership Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "audience",
+          "expected_revision"
+        ],
+        "title": "RepublishRequest",
+        "type": "object"
+      },
+      "UnpublishRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_revision": {
+            "minimum": 1.0,
+            "title": "Expected Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expected_revision"
+        ],
+        "title": "UnpublishRequest",
+        "type": "object"
+      },
+      "UpdateLoreEntryRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "body": {
+            "anyOf": [
+              {
+                "maxLength": 100000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Body"
+          },
+          "expected_revision": {
+            "minimum": 1.0,
+            "title": "Expected Revision",
+            "type": "integer"
+          },
+          "gm_secret": {
+            "anyOf": [
+              {
+                "maxLength": 100000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gm Secret"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "expected_revision"
+        ],
+        "title": "UpdateLoreEntryRequest",
         "type": "object"
       },
       "ValidationError": {
@@ -1204,6 +1727,316 @@
         ]
       }
     },
+    "/api/v1/campaigns/{campaign_id}/lore": {
+      "get": {
+        "operationId": "list_entries_api_v1_campaigns__campaign_id__lore_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "campaign_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Campaign Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/GmLoreEntryView"
+                  },
+                  "title": "Response List Entries Api V1 Campaigns  Campaign Id  Lore Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Entries",
+        "tags": [
+          "lore"
+        ]
+      },
+      "post": {
+        "operationId": "create_entry_api_v1_campaigns__campaign_id__lore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "campaign_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Campaign Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateLoreEntryRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GmLoreEntryView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Entry",
+        "tags": [
+          "lore"
+        ]
+      }
+    },
+    "/api/v1/campaigns/{campaign_id}/lore/relations": {
+      "get": {
+        "operationId": "list_relations_api_v1_campaigns__campaign_id__lore_relations_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "campaign_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Campaign Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/GmRelationView"
+                  },
+                  "title": "Response List Relations Api V1 Campaigns  Campaign Id  Lore Relations Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Relations",
+        "tags": [
+          "lore"
+        ]
+      },
+      "post": {
+        "operationId": "create_relation_api_v1_campaigns__campaign_id__lore_relations_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "campaign_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Campaign Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRelationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GmRelationView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Relation",
+        "tags": [
+          "lore"
+        ]
+      }
+    },
+    "/api/v1/campaigns/{campaign_id}/lore/{entry_id}": {
+      "get": {
+        "operationId": "get_entry_api_v1_campaigns__campaign_id__lore__entry_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entry_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Entry Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "campaign_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Campaign Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GmLoreEntryView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Entry",
+        "tags": [
+          "lore"
+        ]
+      },
+      "patch": {
+        "operationId": "update_entry_api_v1_campaigns__campaign_id__lore__entry_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entry_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Entry Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "campaign_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Campaign Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateLoreEntryRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GmLoreEntryView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Entry",
+        "tags": [
+          "lore"
+        ]
+      }
+    },
     "/api/v1/campaigns/{campaign_id}/members": {
       "get": {
         "operationId": "list_members_api_v1_campaigns__campaign_id__members_get",
@@ -1354,6 +2187,399 @@
         "summary": "Revoke Member",
         "tags": [
           "campaigns"
+        ]
+      }
+    },
+    "/api/v1/campaigns/{campaign_id}/publications": {
+      "get": {
+        "operationId": "list_publications_api_v1_campaigns__campaign_id__publications_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "campaign_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Campaign Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/GmPublicationView"
+                  },
+                  "title": "Response List Publications Api V1 Campaigns  Campaign Id  Publications Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Publications",
+        "tags": [
+          "publications"
+        ]
+      },
+      "post": {
+        "operationId": "publish_api_v1_campaigns__campaign_id__publications_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "campaign_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Campaign Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GmPublicationView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Publish",
+        "tags": [
+          "publications"
+        ]
+      }
+    },
+    "/api/v1/campaigns/{campaign_id}/publications/preview": {
+      "post": {
+        "operationId": "preview_publication_api_v1_campaigns__campaign_id__publications_preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "campaign_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Campaign Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandoutContentView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Publication",
+        "tags": [
+          "publications"
+        ]
+      }
+    },
+    "/api/v1/campaigns/{campaign_id}/publications/{publication_id}": {
+      "get": {
+        "operationId": "get_publication_api_v1_campaigns__campaign_id__publications__publication_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "publication_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Publication Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "campaign_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Campaign Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GmPublicationView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Publication",
+        "tags": [
+          "publications"
+        ]
+      }
+    },
+    "/api/v1/campaigns/{campaign_id}/publications/{publication_id}/audience": {
+      "post": {
+        "operationId": "change_audience_api_v1_campaigns__campaign_id__publications__publication_id__audience_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "publication_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Publication Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "campaign_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Campaign Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeAudienceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GmPublicationView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Audience",
+        "tags": [
+          "publications"
+        ]
+      }
+    },
+    "/api/v1/campaigns/{campaign_id}/publications/{publication_id}/republish": {
+      "post": {
+        "operationId": "republish_api_v1_campaigns__campaign_id__publications__publication_id__republish_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "publication_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Publication Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "campaign_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Campaign Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RepublishRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GmPublicationView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Republish",
+        "tags": [
+          "publications"
+        ]
+      }
+    },
+    "/api/v1/campaigns/{campaign_id}/publications/{publication_id}/unpublish": {
+      "post": {
+        "operationId": "unpublish_api_v1_campaigns__campaign_id__publications__publication_id__unpublish_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "publication_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Publication Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "campaign_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Campaign Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnpublishRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GmPublicationView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Unpublish",
+        "tags": [
+          "publications"
         ]
       }
     },

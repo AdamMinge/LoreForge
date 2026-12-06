@@ -24,3 +24,11 @@ def login(client: TestClient, email: str, password: str = PASSWORD) -> str:
 
 def csrf(token: str) -> dict[str, str]:
     return {"X-CSRF-Token": token}
+
+
+def signed_in(app: FastAPI, name: str) -> tuple[TestClient, str]:
+    """A fresh browser signed in as a synthetic ``World`` account; returns (client, csrf)."""
+    from tests.world import World  # local import: world.py imports app services
+
+    client = browser(app)
+    return client, login(client, World.email(name))

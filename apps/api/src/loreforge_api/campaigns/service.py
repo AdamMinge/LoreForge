@@ -30,6 +30,7 @@ from loreforge_api.config import Settings
 from loreforge_api.errors import ApiError
 from loreforge_api.identity.models import Account, Workspace
 from loreforge_api.identity.tokens import hash_token, new_token
+from loreforge_api.publication.service import remove_member_from_audiences
 
 __all__ = ["resolve_campaign_access"]  # re-exported for callers of this module
 
@@ -348,6 +349,7 @@ def revoke_membership(
             )
             .values(status="revoked", revoked_at=now)
         )
+        remove_member_from_audiences(db, access, actor, membership.id, request_id=request_id)
         audit.record(
             db,
             "membership.revoked",

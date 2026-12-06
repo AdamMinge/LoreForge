@@ -29,11 +29,20 @@ class CampaignAction(StrEnum):
     MANAGE_INVITATIONS = "invitations.manage"
     MANAGE_CHARACTERS = "characters.manage"
     VIEW_OWN_CHARACTERS = "characters.view_own"
+    MANAGE_LORE = "lore.manage"  # GM-private source content
+    MANAGE_PUBLICATIONS = "publications.manage"  # preview/publish/republish/audience/unpublish
+    VIEW_PUBLISHED = "publications.view"  # player: only publications addressed to them
 
 
 _ALLOWED: dict[CampaignRole, frozenset[CampaignAction]] = {
     CampaignRole.GM: frozenset(CampaignAction),
-    CampaignRole.PLAYER: frozenset({CampaignAction.VIEW, CampaignAction.VIEW_OWN_CHARACTERS}),
+    CampaignRole.PLAYER: frozenset(
+        {
+            CampaignAction.VIEW,
+            CampaignAction.VIEW_OWN_CHARACTERS,
+            CampaignAction.VIEW_PUBLISHED,
+        }
+    ),
 }
 
 NOT_FOUND = ApiError(404, "not_found", "The requested resource was not found.")

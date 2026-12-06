@@ -13,6 +13,8 @@ from loreforge_api.errors import install_error_handling
 from loreforge_api.identity import routes as identity_routes
 from loreforge_api.identity.passwords import PasswordService
 from loreforge_api.identity.throttle import SlidingWindowLimiter
+from loreforge_api.lore import routes as lore_routes
+from loreforge_api.publication import routes as publication_routes
 from loreforge_api.security import require_trusted_origin
 
 _FIFTEEN_MINUTES = 15 * 60
@@ -52,4 +54,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health.router, prefix=API_PREFIX)
     app.include_router(identity_routes.router, prefix=API_PREFIX)
     app.include_router(campaign_routes.router, prefix=API_PREFIX)
+    app.include_router(lore_routes.router, prefix=API_PREFIX)
+    app.include_router(publication_routes.router, prefix=API_PREFIX)
     return app

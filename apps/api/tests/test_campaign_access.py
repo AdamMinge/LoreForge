@@ -7,22 +7,16 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from fastapi import FastAPI
 from fastapi.routing import APIRoute, iter_route_contexts
-from fastapi.testclient import TestClient
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from loreforge_api.audit import AuditEvent
 from loreforge_api.campaigns.models import CharacterAssignment, Invitation, Membership
 from loreforge_api.security import get_optional_actor
-from tests.helpers import PASSWORD, browser, csrf, login
+from tests.helpers import PASSWORD, browser, csrf, signed_in
 from tests.world import SECRET_MARKER, World
 
 API = "/api/v1"
-
-
-def signed_in(app: FastAPI, name: str) -> tuple[TestClient, str]:
-    client = browser(app)
-    return client, login(client, World.email(name))
 
 
 def invite(app: FastAPI, campaign_id: uuid.UUID, **body: object) -> str:

@@ -160,6 +160,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/campaigns/{campaign_id}/lore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Entries */
+        get: operations["list_entries_api_v1_campaigns__campaign_id__lore_get"];
+        put?: never;
+        /** Create Entry */
+        post: operations["create_entry_api_v1_campaigns__campaign_id__lore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/campaigns/{campaign_id}/lore/relations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Relations */
+        get: operations["list_relations_api_v1_campaigns__campaign_id__lore_relations_get"];
+        put?: never;
+        /** Create Relation */
+        post: operations["create_relation_api_v1_campaigns__campaign_id__lore_relations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/campaigns/{campaign_id}/lore/{entry_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Entry */
+        get: operations["get_entry_api_v1_campaigns__campaign_id__lore__entry_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Entry */
+        patch: operations["update_entry_api_v1_campaigns__campaign_id__lore__entry_id__patch"];
+        trace?: never;
+    };
     "/api/v1/campaigns/{campaign_id}/members": {
         parameters: {
             query?: never;
@@ -205,6 +259,109 @@ export interface paths {
         put?: never;
         /** Revoke Member */
         post: operations["revoke_member_api_v1_campaigns__campaign_id__members__membership_id__revoke_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/campaigns/{campaign_id}/publications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Publications */
+        get: operations["list_publications_api_v1_campaigns__campaign_id__publications_get"];
+        put?: never;
+        /** Publish */
+        post: operations["publish_api_v1_campaigns__campaign_id__publications_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/campaigns/{campaign_id}/publications/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Publication */
+        post: operations["preview_publication_api_v1_campaigns__campaign_id__publications_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/campaigns/{campaign_id}/publications/{publication_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Publication */
+        get: operations["get_publication_api_v1_campaigns__campaign_id__publications__publication_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/campaigns/{campaign_id}/publications/{publication_id}/audience": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Change Audience */
+        post: operations["change_audience_api_v1_campaigns__campaign_id__publications__publication_id__audience_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/campaigns/{campaign_id}/publications/{publication_id}/republish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Republish */
+        post: operations["republish_api_v1_campaigns__campaign_id__publications__publication_id__republish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/campaigns/{campaign_id}/publications/{publication_id}/unpublish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Unpublish */
+        post: operations["unpublish_api_v1_campaigns__campaign_id__publications__publication_id__unpublish_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -346,6 +503,18 @@ export interface components {
             name: string;
             role: components["schemas"]["CampaignRole"];
         };
+        /** ChangeAudienceRequest */
+        ChangeAudienceRequest: {
+            /**
+             * Audience
+             * @enum {string}
+             */
+            audience: "all_players" | "selected";
+            /** Expected Revision */
+            expected_revision: number;
+            /** Membership Ids */
+            membership_ids?: string[];
+        };
         /** CreateCampaignRequest */
         CreateCampaignRequest: {
             /**
@@ -370,6 +539,46 @@ export interface components {
         CreateInvitationRequest: {
             /** Expires In Hours */
             expires_in_hours?: number | null;
+        };
+        /** CreateLoreEntryRequest */
+        CreateLoreEntryRequest: {
+            /**
+             * Body
+             * @default
+             */
+            body?: string;
+            /**
+             * Gm Secret
+             * @default
+             */
+            gm_secret?: string;
+            /**
+             * Summary
+             * @default
+             */
+            summary?: string;
+            /** Title */
+            title: string;
+        };
+        /** CreateRelationRequest */
+        CreateRelationRequest: {
+            /**
+             * From Entry Id
+             * Format: uuid
+             */
+            from_entry_id: string;
+            /** Label */
+            label: string;
+            /**
+             * Player Visible
+             * @default false
+             */
+            player_visible?: boolean;
+            /**
+             * To Entry Id
+             * Format: uuid
+             */
+            to_entry_id: string;
         };
         /** GmCampaignView */
         GmCampaignView: {
@@ -404,10 +613,118 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** GmLoreEntryView */
+        GmLoreEntryView: {
+            /** Body */
+            body: string;
+            /** Gm Secret */
+            gm_secret: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Revision */
+            revision: number;
+            /** Summary */
+            summary: string;
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** GmPublicationView */
+        GmPublicationView: {
+            /** Asset Id */
+            asset_id: string | null;
+            /**
+             * Audience
+             * @enum {string}
+             */
+            audience: "all_players" | "selected";
+            /** Fields */
+            fields: ("summary" | "body")[];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Membership Ids */
+            membership_ids: string[];
+            player_view: components["schemas"]["HandoutContentView"];
+            /**
+             * Published At
+             * Format: date-time
+             */
+            published_at: string;
+            /** Revision */
+            revision: number;
+            /**
+             * Source Id
+             * Format: uuid
+             */
+            source_id: string;
+            /** Source Revision */
+            source_revision: number;
+            /**
+             * Source Title
+             * @description Current GM title of the source (GM-only).
+             */
+            source_title: string;
+            /**
+             * Stale
+             * @description The source changed after this snapshot was taken.
+             */
+            stale: boolean;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "published" | "unpublished";
+        };
+        /** GmRelationView */
+        GmRelationView: {
+            /**
+             * From Entry Id
+             * Format: uuid
+             */
+            from_entry_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Label */
+            label: string;
+            /** Player Visible */
+            player_visible: boolean;
+            /**
+             * To Entry Id
+             * Format: uuid
+             */
+            to_entry_id: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /**
+         * HandoutContentView
+         * @description Exactly the content a player receives for a publication (and what preview shows).
+         */
+        HandoutContentView: {
+            /** Body */
+            body: string | null;
+            /** Has Asset */
+            has_asset: boolean;
+            /** Summary */
+            summary: string | null;
+            /** Title */
+            title: string;
         };
         /** HealthResponse */
         HealthResponse: {
@@ -541,6 +858,28 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** PublishRequest */
+        PublishRequest: {
+            /** Asset Id */
+            asset_id?: string | null;
+            /**
+             * Audience
+             * @enum {string}
+             */
+            audience: "all_players" | "selected";
+            /**
+             * Fields
+             * @description Opt-in fields besides the always-published title. GM secrets are never publishable.
+             */
+            fields?: ("summary" | "body")[];
+            /** Membership Ids */
+            membership_ids?: string[];
+            /**
+             * Source Id
+             * Format: uuid
+             */
+            source_id: string;
+        };
         /** ReadinessChecks */
         ReadinessChecks: {
             /**
@@ -578,6 +917,43 @@ export interface components {
              * @description Present when a new account and session were created.
              */
             csrf_token?: string | null;
+        };
+        /** RepublishRequest */
+        RepublishRequest: {
+            /** Asset Id */
+            asset_id?: string | null;
+            /**
+             * Audience
+             * @enum {string}
+             */
+            audience: "all_players" | "selected";
+            /** Expected Revision */
+            expected_revision: number;
+            /**
+             * Fields
+             * @description Opt-in fields besides the always-published title. GM secrets are never publishable.
+             */
+            fields?: ("summary" | "body")[];
+            /** Membership Ids */
+            membership_ids?: string[];
+        };
+        /** UnpublishRequest */
+        UnpublishRequest: {
+            /** Expected Revision */
+            expected_revision: number;
+        };
+        /** UpdateLoreEntryRequest */
+        UpdateLoreEntryRequest: {
+            /** Body */
+            body?: string | null;
+            /** Expected Revision */
+            expected_revision: number;
+            /** Gm Secret */
+            gm_secret?: string | null;
+            /** Summary */
+            summary?: string | null;
+            /** Title */
+            title?: string | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -968,6 +1344,206 @@ export interface operations {
             };
         };
     };
+    list_entries_api_v1_campaigns__campaign_id__lore_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GmLoreEntryView"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_entry_api_v1_campaigns__campaign_id__lore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateLoreEntryRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GmLoreEntryView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_relations_api_v1_campaigns__campaign_id__lore_relations_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GmRelationView"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_relation_api_v1_campaigns__campaign_id__lore_relations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateRelationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GmRelationView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_entry_api_v1_campaigns__campaign_id__lore__entry_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: string;
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GmLoreEntryView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_entry_api_v1_campaigns__campaign_id__lore__entry_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: string;
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateLoreEntryRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GmLoreEntryView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_members_api_v1_campaigns__campaign_id__members_get: {
         parameters: {
             query?: never;
@@ -1050,6 +1626,247 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MemberView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_publications_api_v1_campaigns__campaign_id__publications_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GmPublicationView"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    publish_api_v1_campaigns__campaign_id__publications_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GmPublicationView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_publication_api_v1_campaigns__campaign_id__publications_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HandoutContentView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_publication_api_v1_campaigns__campaign_id__publications__publication_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                publication_id: string;
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GmPublicationView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_audience_api_v1_campaigns__campaign_id__publications__publication_id__audience_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                publication_id: string;
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeAudienceRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GmPublicationView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    republish_api_v1_campaigns__campaign_id__publications__publication_id__republish_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                publication_id: string;
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RepublishRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GmPublicationView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unpublish_api_v1_campaigns__campaign_id__publications__publication_id__unpublish_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                publication_id: string;
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnpublishRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GmPublicationView"];
                 };
             };
             /** @description Validation Error */
