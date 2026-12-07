@@ -239,6 +239,68 @@
         "title": "ChangeSetResult",
         "type": "object"
       },
+      "CommandRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "command": {
+            "discriminator": {
+              "mapping": {
+                "damage": "#/components/schemas/Damage",
+                "end": "#/components/schemas/End",
+                "heal": "#/components/schemas/Heal",
+                "next_turn": "#/components/schemas/NextTurn",
+                "override_hp": "#/components/schemas/OverrideHp",
+                "set_initiative": "#/components/schemas/SetInitiative",
+                "set_tie_break": "#/components/schemas/SetTieBreak",
+                "start": "#/components/schemas/Start",
+                "temp_hp": "#/components/schemas/TempHp"
+              },
+              "propertyName": "type"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SetInitiative"
+              },
+              {
+                "$ref": "#/components/schemas/SetTieBreak"
+              },
+              {
+                "$ref": "#/components/schemas/Start"
+              },
+              {
+                "$ref": "#/components/schemas/NextTurn"
+              },
+              {
+                "$ref": "#/components/schemas/End"
+              },
+              {
+                "$ref": "#/components/schemas/Damage"
+              },
+              {
+                "$ref": "#/components/schemas/Heal"
+              },
+              {
+                "$ref": "#/components/schemas/TempHp"
+              },
+              {
+                "$ref": "#/components/schemas/OverrideHp"
+              }
+            ],
+            "title": "Command"
+          },
+          "expected_revision": {
+            "minimum": 1.0,
+            "title": "Expected Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expected_revision",
+          "command"
+        ],
+        "title": "CommandRequest",
+        "type": "object"
+      },
       "CreateCampaignRequest": {
         "additionalProperties": false,
         "properties": {
@@ -281,6 +343,32 @@
           "name"
         ],
         "title": "CreateCharacterRequest",
+        "type": "object"
+      },
+      "CreateEncounterRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "participants": {
+            "items": {
+              "$ref": "#/components/schemas/ParticipantSpec"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Participants",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "participants"
+        ],
+        "title": "CreateEncounterRequest",
         "type": "object"
       },
       "CreateInvitationRequest": {
@@ -368,6 +456,123 @@
           "label"
         ],
         "title": "CreateRelationRequest",
+        "type": "object"
+      },
+      "Damage": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "maximum": 9999.0,
+            "minimum": 1.0,
+            "title": "Amount",
+            "type": "integer"
+          },
+          "participant_id": {
+            "format": "uuid",
+            "title": "Participant Id",
+            "type": "string"
+          },
+          "type": {
+            "const": "damage",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "participant_id",
+          "amount"
+        ],
+        "title": "Damage",
+        "type": "object"
+      },
+      "EncounterView": {
+        "properties": {
+          "current_participant_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Participant Id"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "order": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Order",
+            "type": "array"
+          },
+          "participants": {
+            "items": {
+              "$ref": "#/components/schemas/ParticipantView"
+            },
+            "title": "Participants",
+            "type": "array"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "round": {
+            "title": "Round",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "planned",
+              "active",
+              "ended"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "turn_index": {
+            "title": "Turn Index",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "status",
+          "round",
+          "turn_index",
+          "revision",
+          "order",
+          "current_participant_id",
+          "participants"
+        ],
+        "title": "EncounterView",
+        "type": "object"
+      },
+      "End": {
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "const": "end",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "title": "End",
         "type": "object"
       },
       "FeedView": {
@@ -926,6 +1131,34 @@
         "title": "HandoutView",
         "type": "object"
       },
+      "Heal": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "maximum": 9999.0,
+            "minimum": 1.0,
+            "title": "Amount",
+            "type": "integer"
+          },
+          "participant_id": {
+            "format": "uuid",
+            "title": "Participant Id",
+            "type": "string"
+          },
+          "type": {
+            "const": "heal",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "participant_id",
+          "amount"
+        ],
+        "title": "Heal",
+        "type": "object"
+      },
       "HealthResponse": {
         "properties": {
           "status": {
@@ -1055,6 +1288,48 @@
         "title": "LoginResponse",
         "type": "object"
       },
+      "ManualRollRequest": {
+        "additionalProperties": false,
+        "description": "A physical roll the member reports. Stored and shown as a report, never a server roll.",
+        "properties": {
+          "character_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Character Id"
+          },
+          "declared_total": {
+            "maximum": 10000.0,
+            "minimum": -10000.0,
+            "title": "Declared Total",
+            "type": "integer"
+          },
+          "expression": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expression"
+          }
+        },
+        "required": [
+          "declared_total"
+        ],
+        "title": "ManualRollRequest",
+        "type": "object"
+      },
       "MeResponse": {
         "properties": {
           "account": {
@@ -1075,6 +1350,98 @@
           "csrf_token"
         ],
         "title": "MeResponse",
+        "type": "object"
+      },
+      "MechanicalEventView": {
+        "properties": {
+          "actor_account_id": {
+            "format": "uuid",
+            "title": "Actor Account Id",
+            "type": "string"
+          },
+          "after": {
+            "additionalProperties": true,
+            "title": "After",
+            "type": "object"
+          },
+          "before": {
+            "additionalProperties": true,
+            "title": "Before",
+            "type": "object"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "inputs": {
+            "additionalProperties": true,
+            "title": "Inputs",
+            "type": "object"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "participant_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Participant Id"
+          },
+          "random": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Random"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "recorded_at": {
+            "format": "date-time",
+            "title": "Recorded At",
+            "type": "string"
+          },
+          "rules_version": {
+            "title": "Rules Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "participant_id",
+          "actor_account_id",
+          "rules_version",
+          "inputs",
+          "random",
+          "before",
+          "after",
+          "reason",
+          "recorded_at"
+        ],
+        "title": "MechanicalEventView",
         "type": "object"
       },
       "MemberView": {
@@ -1136,6 +1503,213 @@
           "display_name"
         ],
         "title": "NewAccountRequest",
+        "type": "object"
+      },
+      "NextTurn": {
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "const": "next_turn",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "title": "NextTurn",
+        "type": "object"
+      },
+      "OverrideHp": {
+        "additionalProperties": false,
+        "description": "GM correction within bounds; always recorded with its reason.",
+        "properties": {
+          "hp_current": {
+            "anyOf": [
+              {
+                "maximum": 9999.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hp Current"
+          },
+          "hp_max": {
+            "anyOf": [
+              {
+                "maximum": 9999.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hp Max"
+          },
+          "hp_temp": {
+            "anyOf": [
+              {
+                "maximum": 9999.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hp Temp"
+          },
+          "participant_id": {
+            "format": "uuid",
+            "title": "Participant Id",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "type": {
+            "const": "override_hp",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "participant_id",
+          "reason"
+        ],
+        "title": "OverrideHp",
+        "type": "object"
+      },
+      "ParticipantSpec": {
+        "additionalProperties": false,
+        "properties": {
+          "character_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Character Id"
+          },
+          "hp_current": {
+            "anyOf": [
+              {
+                "maximum": 9999.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hp Current"
+          },
+          "hp_max": {
+            "maximum": 9999.0,
+            "minimum": 1.0,
+            "title": "Hp Max",
+            "type": "integer"
+          },
+          "initiative_modifier": {
+            "default": 0,
+            "maximum": 30.0,
+            "minimum": -30.0,
+            "title": "Initiative Modifier",
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "hp_max"
+        ],
+        "title": "ParticipantSpec",
+        "type": "object"
+      },
+      "ParticipantView": {
+        "properties": {
+          "character_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Character Id"
+          },
+          "hp_current": {
+            "title": "Hp Current",
+            "type": "integer"
+          },
+          "hp_max": {
+            "title": "Hp Max",
+            "type": "integer"
+          },
+          "hp_temp": {
+            "title": "Hp Temp",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "initiative": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Initiative"
+          },
+          "initiative_modifier": {
+            "title": "Initiative Modifier",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "tie_break": {
+            "title": "Tie Break",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "character_id",
+          "initiative",
+          "initiative_modifier",
+          "tie_break",
+          "hp_current",
+          "hp_max",
+          "hp_temp"
+        ],
+        "title": "ParticipantView",
         "type": "object"
       },
       "PlayerCampaignView": {
@@ -1486,6 +2060,224 @@
           "to_revision"
         ],
         "title": "RestoreRequest",
+        "type": "object"
+      },
+      "RollRequest": {
+        "additionalProperties": false,
+        "description": "Only the expression: the server chooses every die and computes the total.",
+        "properties": {
+          "character_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Character Id"
+          },
+          "expression": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Expression",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expression"
+        ],
+        "title": "RollRequest",
+        "type": "object"
+      },
+      "RollView": {
+        "properties": {
+          "actor_account_id": {
+            "format": "uuid",
+            "title": "Actor Account Id",
+            "type": "string"
+          },
+          "character_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Character Id"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "dice": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Dice",
+            "type": "array"
+          },
+          "expression": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expression"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "server",
+              "manual"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "modifier": {
+            "title": "Modifier",
+            "type": "integer"
+          },
+          "rules_version": {
+            "title": "Rules Version",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "expression",
+          "dice",
+          "modifier",
+          "total",
+          "character_id",
+          "actor_account_id",
+          "rules_version",
+          "created_at"
+        ],
+        "title": "RollView",
+        "type": "object"
+      },
+      "SetInitiative": {
+        "additionalProperties": false,
+        "description": "``value`` given: a manual initiative. Omitted: the server rolls 1d20 + modifier.",
+        "properties": {
+          "participant_id": {
+            "format": "uuid",
+            "title": "Participant Id",
+            "type": "string"
+          },
+          "type": {
+            "const": "set_initiative",
+            "title": "Type",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": -100.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "type",
+          "participant_id"
+        ],
+        "title": "SetInitiative",
+        "type": "object"
+      },
+      "SetTieBreak": {
+        "additionalProperties": false,
+        "properties": {
+          "participant_id": {
+            "format": "uuid",
+            "title": "Participant Id",
+            "type": "string"
+          },
+          "type": {
+            "const": "set_tie_break",
+            "title": "Type",
+            "type": "string"
+          },
+          "value": {
+            "maximum": 100.0,
+            "minimum": -100.0,
+            "title": "Value",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "type",
+          "participant_id",
+          "value"
+        ],
+        "title": "SetTieBreak",
+        "type": "object"
+      },
+      "Start": {
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "const": "start",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "title": "Start",
+        "type": "object"
+      },
+      "TempHp": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "maximum": 9999.0,
+            "minimum": 1.0,
+            "title": "Amount",
+            "type": "integer"
+          },
+          "participant_id": {
+            "format": "uuid",
+            "title": "Participant Id",
+            "type": "string"
+          },
+          "type": {
+            "const": "temp_hp",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "participant_id",
+          "amount"
+        ],
+        "title": "TempHp",
         "type": "object"
       },
       "UnpublishRequest": {
@@ -2264,6 +3056,269 @@
         "summary": "Assign Character",
         "tags": [
           "campaigns"
+        ]
+      }
+    },
+    "/api/v1/campaigns/{campaign_id}/encounters": {
+      "post": {
+        "operationId": "create_encounter_api_v1_campaigns__campaign_id__encounters_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "campaign_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Campaign Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Required on every change: a fresh UUID per user action, reused only to retry that action. A replay answers with the current state and the header `Operation-Replayed: true`; a reused ID with a different request is 409 `operation_id_reused`; a missing or malformed ID is 422 `operation_id_required`.",
+            "in": "header",
+            "name": "Operation-Id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Required on every change: a fresh UUID per user action, reused only to retry that action. A replay answers with the current state and the header `Operation-Replayed: true`; a reused ID with a different request is 409 `operation_id_reused`; a missing or malformed ID is 422 `operation_id_required`.",
+              "title": "Operation-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateEncounterRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EncounterView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Encounter",
+        "tags": [
+          "mechanics"
+        ]
+      }
+    },
+    "/api/v1/campaigns/{campaign_id}/encounters/{encounter_id}": {
+      "get": {
+        "operationId": "get_encounter_api_v1_campaigns__campaign_id__encounters__encounter_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "encounter_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Encounter Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "campaign_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Campaign Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EncounterView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Encounter",
+        "tags": [
+          "mechanics"
+        ]
+      }
+    },
+    "/api/v1/campaigns/{campaign_id}/encounters/{encounter_id}/commands": {
+      "post": {
+        "description": "One GM command (initiative, turn, HP, override, end) under an expected revision.",
+        "operationId": "run_encounter_command_api_v1_campaigns__campaign_id__encounters__encounter_id__commands_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "encounter_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Encounter Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "campaign_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Campaign Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Required on every change: a fresh UUID per user action, reused only to retry that action. A replay answers with the current state and the header `Operation-Replayed: true`; a reused ID with a different request is 409 `operation_id_reused`; a missing or malformed ID is 422 `operation_id_required`.",
+            "in": "header",
+            "name": "Operation-Id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Required on every change: a fresh UUID per user action, reused only to retry that action. A replay answers with the current state and the header `Operation-Replayed: true`; a reused ID with a different request is 409 `operation_id_reused`; a missing or malformed ID is 422 `operation_id_required`.",
+              "title": "Operation-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommandRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EncounterView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run Encounter Command",
+        "tags": [
+          "mechanics"
+        ]
+      }
+    },
+    "/api/v1/campaigns/{campaign_id}/encounters/{encounter_id}/events": {
+      "get": {
+        "operationId": "list_encounter_events_api_v1_campaigns__campaign_id__encounters__encounter_id__events_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "encounter_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Encounter Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "campaign_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Campaign Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MechanicalEventView"
+                  },
+                  "title": "Response List Encounter Events Api V1 Campaigns  Campaign Id  Encounters  Encounter Id  Events Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Encounter Events",
+        "tags": [
+          "mechanics"
         ]
       }
     },
@@ -4008,6 +5063,193 @@
         "summary": "Unpublish",
         "tags": [
           "publications"
+        ]
+      }
+    },
+    "/api/v1/campaigns/{campaign_id}/rolls": {
+      "get": {
+        "operationId": "list_rolls_api_v1_campaigns__campaign_id__rolls_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "campaign_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Campaign Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RollView"
+                  },
+                  "title": "Response List Rolls Api V1 Campaigns  Campaign Id  Rolls Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Rolls",
+        "tags": [
+          "mechanics"
+        ]
+      },
+      "post": {
+        "operationId": "create_roll_api_v1_campaigns__campaign_id__rolls_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "campaign_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Campaign Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Required on every change: a fresh UUID per user action, reused only to retry that action. A replay answers with the current state and the header `Operation-Replayed: true`; a reused ID with a different request is 409 `operation_id_reused`; a missing or malformed ID is 422 `operation_id_required`.",
+            "in": "header",
+            "name": "Operation-Id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Required on every change: a fresh UUID per user action, reused only to retry that action. A replay answers with the current state and the header `Operation-Replayed: true`; a reused ID with a different request is 409 `operation_id_reused`; a missing or malformed ID is 422 `operation_id_required`.",
+              "title": "Operation-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RollRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RollView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Roll",
+        "tags": [
+          "mechanics"
+        ]
+      }
+    },
+    "/api/v1/campaigns/{campaign_id}/rolls/manual": {
+      "post": {
+        "operationId": "report_roll_api_v1_campaigns__campaign_id__rolls_manual_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "campaign_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Campaign Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Required on every change: a fresh UUID per user action, reused only to retry that action. A replay answers with the current state and the header `Operation-Replayed: true`; a reused ID with a different request is 409 `operation_id_reused`; a missing or malformed ID is 422 `operation_id_required`.",
+            "in": "header",
+            "name": "Operation-Id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Required on every change: a fresh UUID per user action, reused only to retry that action. A replay answers with the current state and the header `Operation-Replayed: true`; a reused ID with a different request is 409 `operation_id_reused`; a missing or malformed ID is 422 `operation_id_required`.",
+              "title": "Operation-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualRollRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RollView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Report Roll",
+        "tags": [
+          "mechanics"
         ]
       }
     },

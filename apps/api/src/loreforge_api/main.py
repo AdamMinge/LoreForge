@@ -16,6 +16,8 @@ from loreforge_api.identity import routes as identity_routes
 from loreforge_api.identity.passwords import PasswordService
 from loreforge_api.identity.throttle import SlidingWindowLimiter
 from loreforge_api.lore import routes as lore_routes
+from loreforge_api.mechanics import routes as mechanics_routes
+from loreforge_api.mechanics.rules.dice import SystemDice
 from loreforge_api.publication import player_routes as handout_routes
 from loreforge_api.publication import routes as publication_routes
 from loreforge_api.security import require_trusted_origin
@@ -48,6 +50,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.engine = engine
     app.state.passwords = PasswordService(settings.password_hash_profile)
     app.state.asset_store = AssetStore(settings.asset_dir)
+    app.state.dice = SystemDice()  # the only production source of randomness for rolls
     app.state.limiters = {
         "login_email_client": SlidingWindowLimiter(5, _FIFTEEN_MINUTES),
         "login_email": SlidingWindowLimiter(50, _FIFTEEN_MINUTES),
@@ -62,4 +65,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(publication_routes.router, prefix=API_PREFIX)
     app.include_router(handout_routes.router, prefix=API_PREFIX)
     app.include_router(asset_routes.router, prefix=API_PREFIX)
+    app.include_router(mechanics_routes.router, prefix=API_PREFIX)
     return app

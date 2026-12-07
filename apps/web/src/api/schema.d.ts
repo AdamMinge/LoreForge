@@ -163,6 +163,77 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/campaigns/{campaign_id}/encounters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Encounter */
+        post: operations["create_encounter_api_v1_campaigns__campaign_id__encounters_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/campaigns/{campaign_id}/encounters/{encounter_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Encounter */
+        get: operations["get_encounter_api_v1_campaigns__campaign_id__encounters__encounter_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/campaigns/{campaign_id}/encounters/{encounter_id}/commands": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Encounter Command
+         * @description One GM command (initiative, turn, HP, override, end) under an expected revision.
+         */
+        post: operations["run_encounter_command_api_v1_campaigns__campaign_id__encounters__encounter_id__commands_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/campaigns/{campaign_id}/encounters/{encounter_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Encounter Events */
+        get: operations["list_encounter_events_api_v1_campaigns__campaign_id__encounters__encounter_id__events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/campaigns/{campaign_id}/feed": {
         parameters: {
             query?: never;
@@ -576,6 +647,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/campaigns/{campaign_id}/rolls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Rolls */
+        get: operations["list_rolls_api_v1_campaigns__campaign_id__rolls_get"];
+        put?: never;
+        /** Create Roll */
+        post: operations["create_roll_api_v1_campaigns__campaign_id__rolls_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/campaigns/{campaign_id}/rolls/manual": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Report Roll */
+        post: operations["report_roll_api_v1_campaigns__campaign_id__rolls_manual_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -751,6 +857,13 @@ export interface components {
             /** Entries */
             entries: components["schemas"]["GmLoreEntryView"][];
         };
+        /** CommandRequest */
+        CommandRequest: {
+            /** Command */
+            command: components["schemas"]["SetInitiative"] | components["schemas"]["SetTieBreak"] | components["schemas"]["Start"] | components["schemas"]["NextTurn"] | components["schemas"]["End"] | components["schemas"]["Damage"] | components["schemas"]["Heal"] | components["schemas"]["TempHp"] | components["schemas"]["OverrideHp"];
+            /** Expected Revision */
+            expected_revision: number;
+        };
         /** CreateCampaignRequest */
         CreateCampaignRequest: {
             /**
@@ -770,6 +883,13 @@ export interface components {
             gm_notes?: string;
             /** Name */
             name: string;
+        };
+        /** CreateEncounterRequest */
+        CreateEncounterRequest: {
+            /** Name */
+            name: string;
+            /** Participants */
+            participants: components["schemas"]["ParticipantSpec"][];
         };
         /** CreateInvitationRequest */
         CreateInvitationRequest: {
@@ -815,6 +935,56 @@ export interface components {
              * Format: uuid
              */
             to_entry_id: string;
+        };
+        /** Damage */
+        Damage: {
+            /** Amount */
+            amount: number;
+            /**
+             * Participant Id
+             * Format: uuid
+             */
+            participant_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "damage";
+        };
+        /** EncounterView */
+        EncounterView: {
+            /** Current Participant Id */
+            current_participant_id: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Order */
+            order: string[];
+            /** Participants */
+            participants: components["schemas"]["ParticipantView"][];
+            /** Revision */
+            revision: number;
+            /** Round */
+            round: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "planned" | "active" | "ended";
+            /** Turn Index */
+            turn_index: number;
+        };
+        /** End */
+        End: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "end";
         };
         /** FeedView */
         FeedView: {
@@ -1059,6 +1229,21 @@ export interface components {
             /** Title */
             title: string;
         };
+        /** Heal */
+        Heal: {
+            /** Amount */
+            amount: number;
+            /**
+             * Participant Id
+             * Format: uuid
+             */
+            participant_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "heal";
+        };
         /** HealthResponse */
         HealthResponse: {
             /**
@@ -1129,6 +1314,18 @@ export interface components {
             /** Csrf Token */
             csrf_token: string;
         };
+        /**
+         * ManualRollRequest
+         * @description A physical roll the member reports. Stored and shown as a report, never a server roll.
+         */
+        ManualRollRequest: {
+            /** Character Id */
+            character_id?: string | null;
+            /** Declared Total */
+            declared_total: number;
+            /** Expression */
+            expression?: string | null;
+        };
         /** MeResponse */
         MeResponse: {
             account: components["schemas"]["AccountView"];
@@ -1136,6 +1333,48 @@ export interface components {
             csrf_token: string;
             /** Is Workspace Owner */
             is_workspace_owner: boolean;
+        };
+        /** MechanicalEventView */
+        MechanicalEventView: {
+            /**
+             * Actor Account Id
+             * Format: uuid
+             */
+            actor_account_id: string;
+            /** After */
+            after: {
+                [key: string]: unknown;
+            };
+            /** Before */
+            before: {
+                [key: string]: unknown;
+            };
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Inputs */
+            inputs: {
+                [key: string]: unknown;
+            };
+            /** Kind */
+            kind: string;
+            /** Participant Id */
+            participant_id: string | null;
+            /** Random */
+            random: {
+                [key: string]: unknown;
+            } | null;
+            /** Reason */
+            reason: string | null;
+            /**
+             * Recorded At
+             * Format: date-time
+             */
+            recorded_at: string;
+            /** Rules Version */
+            rules_version: string;
         };
         /** MemberView */
         MemberView: {
@@ -1165,6 +1404,78 @@ export interface components {
             email: string;
             /** Password */
             password: string;
+        };
+        /** NextTurn */
+        NextTurn: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "next_turn";
+        };
+        /**
+         * OverrideHp
+         * @description GM correction within bounds; always recorded with its reason.
+         */
+        OverrideHp: {
+            /** Hp Current */
+            hp_current?: number | null;
+            /** Hp Max */
+            hp_max?: number | null;
+            /** Hp Temp */
+            hp_temp?: number | null;
+            /**
+             * Participant Id
+             * Format: uuid
+             */
+            participant_id: string;
+            /** Reason */
+            reason: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "override_hp";
+        };
+        /** ParticipantSpec */
+        ParticipantSpec: {
+            /** Character Id */
+            character_id?: string | null;
+            /** Hp Current */
+            hp_current?: number | null;
+            /** Hp Max */
+            hp_max: number;
+            /**
+             * Initiative Modifier
+             * @default 0
+             */
+            initiative_modifier?: number;
+            /** Name */
+            name: string;
+        };
+        /** ParticipantView */
+        ParticipantView: {
+            /** Character Id */
+            character_id: string | null;
+            /** Hp Current */
+            hp_current: number;
+            /** Hp Max */
+            hp_max: number;
+            /** Hp Temp */
+            hp_temp: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Initiative */
+            initiative: number | null;
+            /** Initiative Modifier */
+            initiative_modifier: number;
+            /** Name */
+            name: string;
+            /** Tie Break */
+            tie_break: number;
         };
         /** PlayerCampaignView */
         PlayerCampaignView: {
@@ -1312,6 +1623,107 @@ export interface components {
             expected_revision: number;
             /** To Revision */
             to_revision: number;
+        };
+        /**
+         * RollRequest
+         * @description Only the expression: the server chooses every die and computes the total.
+         */
+        RollRequest: {
+            /** Character Id */
+            character_id?: string | null;
+            /** Expression */
+            expression: string;
+        };
+        /** RollView */
+        RollView: {
+            /**
+             * Actor Account Id
+             * Format: uuid
+             */
+            actor_account_id: string;
+            /** Character Id */
+            character_id: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Dice */
+            dice: number[];
+            /** Expression */
+            expression: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "server" | "manual";
+            /** Modifier */
+            modifier: number;
+            /** Rules Version */
+            rules_version: string;
+            /** Total */
+            total: number;
+        };
+        /**
+         * SetInitiative
+         * @description ``value`` given: a manual initiative. Omitted: the server rolls 1d20 + modifier.
+         */
+        SetInitiative: {
+            /**
+             * Participant Id
+             * Format: uuid
+             */
+            participant_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "set_initiative";
+            /** Value */
+            value?: number | null;
+        };
+        /** SetTieBreak */
+        SetTieBreak: {
+            /**
+             * Participant Id
+             * Format: uuid
+             */
+            participant_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "set_tie_break";
+            /** Value */
+            value: number;
+        };
+        /** Start */
+        Start: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "start";
+        };
+        /** TempHp */
+        TempHp: {
+            /** Amount */
+            amount: number;
+            /**
+             * Participant Id
+             * Format: uuid
+             */
+            participant_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "temp_hp";
         };
         /** UnpublishRequest */
         UnpublishRequest: {
@@ -1723,6 +2135,147 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AssignmentView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_encounter_api_v1_campaigns__campaign_id__encounters_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required on every change: a fresh UUID per user action, reused only to retry that action. A replay answers with the current state and the header `Operation-Replayed: true`; a reused ID with a different request is 409 `operation_id_reused`; a missing or malformed ID is 422 `operation_id_required`. */
+                "Operation-Id"?: string | null;
+            };
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateEncounterRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EncounterView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_encounter_api_v1_campaigns__campaign_id__encounters__encounter_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                encounter_id: string;
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EncounterView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_encounter_command_api_v1_campaigns__campaign_id__encounters__encounter_id__commands_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required on every change: a fresh UUID per user action, reused only to retry that action. A replay answers with the current state and the header `Operation-Replayed: true`; a reused ID with a different request is 409 `operation_id_reused`; a missing or malformed ID is 422 `operation_id_required`. */
+                "Operation-Id"?: string | null;
+            };
+            path: {
+                encounter_id: string;
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommandRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EncounterView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_encounter_events_api_v1_campaigns__campaign_id__encounters__encounter_id__events_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                encounter_id: string;
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MechanicalEventView"][];
                 };
             };
             /** @description Validation Error */
@@ -2699,6 +3252,113 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GmPublicationView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_rolls_api_v1_campaigns__campaign_id__rolls_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RollView"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_roll_api_v1_campaigns__campaign_id__rolls_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required on every change: a fresh UUID per user action, reused only to retry that action. A replay answers with the current state and the header `Operation-Replayed: true`; a reused ID with a different request is 409 `operation_id_reused`; a missing or malformed ID is 422 `operation_id_required`. */
+                "Operation-Id"?: string | null;
+            };
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RollRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RollView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    report_roll_api_v1_campaigns__campaign_id__rolls_manual_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required on every change: a fresh UUID per user action, reused only to retry that action. A replay answers with the current state and the header `Operation-Replayed: true`; a reused ID with a different request is 409 `operation_id_reused`; a missing or malformed ID is 422 `operation_id_required`. */
+                "Operation-Id"?: string | null;
+            };
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManualRollRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RollView"];
                 };
             };
             /** @description Validation Error */
