@@ -46,7 +46,7 @@
 
 ## Tasks
 
-- [ ] **T1 Gateway, schema, validation (pure):** `AiProvider`, `MockProvider`, `NoProvider`, the `extraction/1` schema, `validate_extraction(notes, context_ids, raw) -> ValidatedExtraction` (with rejection reasons), and the prompt builder with escaping. Unit tests:
+- [x] **T1 Gateway, schema, validation (pure):** `AiProvider`, `MockProvider`, `NoProvider`, the `extraction/1` schema, `validate_extraction(notes, context_ids, raw) -> ValidatedExtraction` (with rejection reasons), and the prompt builder with escaping. Unit tests:
   - schema accepts and rejects (extra fields, sizes)
   - a quote mismatch and a span out of range are rejected
   - a foreign or unknown entity ID is rejected
