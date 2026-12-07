@@ -64,13 +64,12 @@
   - the `context_refs` (entry ID and revision) used, `include_gm_secrets` and the operation
   - the **validated** result only; raw model text is never stored
   - `error_code` and timestamps
-- **Execution.**
-  1. The request's operation transaction queues the job and retrieves its context (ADR-0007; a replay never creates a second job).
-  2. After that commit, the job is marked `running` with `started_at`, and the provider is called **outside any database transaction**.
-  3. The outcome is written in a second, short transaction under a row lock.
-  4. A replay renders the stored job and never calls the provider again.
+- **Execution.** Superseded by [ADR-0010](0010-job-worker-and-reconnect.md), P0-07:
+  - the request only queues the job;
+  - a separate worker claims it under a fenced lease, retrieves context, calls the provider outside any transaction and records the outcome;
+  - runs are bounded, and the worker supports backoff, cancellation and recovery after a crash.
 
-  Any failure after step 1 (a database error while recording, a bug) is recorded as a `failed` job with `internal_error`. Otherwise the job would stay `queued` behind an operation already recorded as successful, and a retry would replay it forever. Only a process crash can leave a job `queued` or `running`; recovering those, a worker lease and timeouts all belong to P0-07.
+  A replay never creates a second job, and only one worker at a time can run a job.
 - **Staleness.** A job is reported `stale` when any retrieved entry's revision has changed since (04-ai). This over-flags (for example an edit to a secret that was never sent), and newly created relevant entries are not detected. Both are accepted for the probe.
 
 ### Retrieval

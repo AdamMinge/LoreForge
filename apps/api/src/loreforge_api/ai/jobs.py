@@ -80,6 +80,7 @@ def cancel_job(db: Session, access: CampaignAccess, job_id: uuid.UUID) -> AiJob:
     job = _locked_job(db, access, job_id)
     if job.status == "queued":
         job.status, job.finished_at = "cancelled", datetime.now(UTC)
+        job.error_code = None  # an earlier retryable error no longer describes the job
     elif job.status == "running":
         job.cancel_requested = True
     else:

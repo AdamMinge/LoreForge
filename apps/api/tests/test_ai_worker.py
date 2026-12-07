@@ -5,7 +5,9 @@ import threading
 import time
 import uuid
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
+import pytest
 from fastapi import FastAPI
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
@@ -21,7 +23,9 @@ from tests.test_ai_jobs import NOTES, answer, extract, lore
 from tests.world import World
 
 API = "/api/v1"
-T0 = datetime(2026, 12, 7, 12, 0, tzinfo=UTC)
+# Relative to the real clock: jobs become available at the database's now(), so a fixed
+# date would make every claim fail once the wall clock passes it (P0-07 review).
+T0 = datetime.now(UTC) + timedelta(minutes=5)
 ABSTAIN = '{"abstained": true, "candidates": []}'
 
 
@@ -290,3 +294,122 @@ def test_a_worker_stops_calling_the_provider_once_its_lease_is_gone(
     assert _run(app, provider, T0, owner="w1") is True
     assert len(provider.prompts) == 1  # no correction call after the lease was lost
     assert _job(db, job_id).lease_owner == "w2"
+
+
+# --- P0-07 review ------------------------------------------------------------------------------
+
+
+def test_a_failure_while_preparing_a_job_fails_it_and_does_not_block_the_queue(
+    app: FastAPI, world: World, db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bad = _queue(app, world)
+    good = extract(app, world).json()["id"]
+    from loreforge_api.ai.retrieval import retrieve as real
+
+    def broken_once(session: Session, campaign: uuid.UUID, notes: str) -> Any:
+        if not getattr(broken_once, "done", False):
+            broken_once.done = True  # type: ignore[attr-defined]
+            raise RuntimeError("statement timeout while retrieving")
+        return real(session, campaign, notes)
+
+    monkeypatch.setattr(worker, "retrieve", broken_once)
+    provider = MockProvider([answer])
+    assert _run(app, provider, T0) is True
+    assert (_job(db, bad).status, _job(db, bad).error_code) == ("failed", "internal_error")
+    assert _job(db, bad).run_count == 1
+    assert _run(app, provider, T0) is True
+    assert _job(db, good).status == "succeeded"
+
+
+def test_a_cancel_during_the_run_prevents_the_correction_call(
+    app: FastAPI, world: World, db: Session
+) -> None:
+    job_id = _queue(app, world)
+
+    def invalid_and_cancelled(_: Prompt) -> str:
+        assert _cancel(app, world, job_id) == 200
+        return "not json"
+
+    provider = MockProvider([invalid_and_cancelled, ABSTAIN])
+    assert _run(app, provider, T0) is True
+    assert len(provider.prompts) == 1
+    assert _job(db, job_id).status == "cancelled"
+
+
+def test_cancelling_a_retrying_job_clears_its_old_error(
+    app: FastAPI, world: World, db: Session
+) -> None:
+    job_id = _queue(app, world)
+
+    def down(_: Prompt) -> str:
+        raise ProviderUnavailable
+
+    assert _run(app, MockProvider([down]), T0) is True
+    assert _job(db, job_id).error_code == "ai_unavailable"
+    assert _cancel(app, world, job_id) == 200
+    assert (_job(db, job_id).status, _job(db, job_id).error_code) == ("cancelled", None)
+
+
+def test_provider_metadata_the_database_cannot_store_never_strands_the_job(
+    app: FastAPI, world: World, db: Session
+) -> None:
+    from loreforge_api.ai.gateway import ProviderResult
+
+    job_id = _queue(app, world)
+
+    class Nul:
+        name = "mock"
+
+        def complete(self, prompt: Prompt) -> ProviderResult:
+            return ProviderResult(answer(prompt), "model\x00x", {"in\x00put": 5})
+
+    assert worker.run_one(app.state.engine, Nul(), owner="w1", now=T0) is True
+    job = _job(db, job_id)
+    assert job.status == "succeeded"
+    assert job.model is not None and "\x00" not in job.model
+    assert job.lease_owner is None
+
+
+def test_the_worker_logs_under_its_module_name() -> None:
+    assert worker.logger.name == "loreforge_api.ai.worker"
+
+
+def test_the_worker_backs_off_while_the_database_is_unreachable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def down(*_: Any, **__: Any) -> bool:
+        raise OSError("connection refused")
+
+    class Stop:
+        def __init__(self) -> None:
+            self.waits: list[float] = []
+
+        def is_set(self) -> bool:
+            return len(self.waits) >= 6
+
+        def wait(self, seconds: float) -> None:
+            self.waits.append(seconds)
+
+    monkeypatch.setattr(worker, "run_one", down)
+    stop = Stop()
+    worker.serve(None, MockProvider([]), stop=stop, poll_seconds=2.0, owner="w")  # type: ignore[arg-type]
+    assert stop.waits == [2.0, 4.0, 8.0, 16.0, 30.0, 30.0]
+
+
+def test_when_recording_fails_the_fallback_keeps_only_the_fixed_code(
+    app: FastAPI, world: World, db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from loreforge_api.ai.gateway import ProviderResult
+
+    job_id = _queue(app, world)
+    monkeypatch.setattr(worker, "_clean", lambda value, limit: str(value))  # cleaning bypassed
+
+    class Nul:
+        name = "mock"
+
+        def complete(self, prompt: Prompt) -> ProviderResult:
+            return ProviderResult(answer(prompt), "model\x00x", {})
+
+    assert worker.run_one(app.state.engine, Nul(), owner="w1", now=T0) is True
+    job = _job(db, job_id)
+    assert (job.status, job.error_code, job.model) == ("failed", "internal_error", None)

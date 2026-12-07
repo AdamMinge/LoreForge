@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { NetworkError, type Schemas } from "../api/client";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { ApiError, NetworkError, type Schemas } from "../api/client";
 import { endpoints } from "../api/endpoints";
 import { useOnReconnect, useUnsavedWarning } from "../connection";
 import { ErrorMessage } from "./ErrorMessage";
@@ -73,12 +73,13 @@ export function GmPublishing({ campaignId, members }: { campaignId: string; memb
               <LoreForm
                 name={`Edit ${entry.title}`}
                 initial={entry}
+                baseRevision={entry.revision}
                 submitLabel="Save"
-                save={async (values, operationId) => {
+                save={async (values, operationId, baseRevision) => {
                   await endpoints.updateLore(
                     campaignId,
                     entry.id,
-                    { expected_revision: entry.revision, ...values },
+                    { expected_revision: baseRevision ?? entry.revision, ...values },
                     operationId,
                   );
                   await reload();
@@ -169,7 +170,16 @@ type SaveStatus =
   | { kind: "failed"; error: unknown }
   // The connection dropped: the server may or may not have applied it. Kept with its key,
   // so retrying is safe (the server applies one Operation-Id at most once, ADR-0007).
-  | { kind: "uncertain"; values: LoreValues; operationId: string };
+  | { kind: "uncertain"; values: LoreValues; operationId: string }
+  // The server refused a reused key with a different body: the uncertain save had arrived.
+  | { kind: "applied_earlier" };
+
+/** Whether a failed attempt may still be pending or repeatable as the same action: then its
+ * Operation-Id is kept for the next attempt, so no later attempt can apply it a second time. */
+function keepsKey(error: unknown): boolean {
+  if (error instanceof NetworkError) return true;
+  return error instanceof ApiError && (error.status === 408 || error.status === 429 || error.status >= 500);
+}
 
 const sameValues = (a: LoreValues, b: LoreValues) =>
   a.title === b.title && a.summary === b.summary && a.body === b.body && a.gm_secret === b.gm_secret;
@@ -181,8 +191,11 @@ function LoreForm(props: {
   initial: LoreValues;
   submitLabel: string;
   resetOnSubmit?: boolean;
+  /** The revision this edit is based on, fixed when the editor opens: every attempt, and
+   * every retry, sends it, even after a reload shows a newer revision. */
+  baseRevision?: number;
   /** Throws on failure; a NetworkError means the outcome is unknown. */
-  save: (values: LoreValues, operationId: string) => Promise<void>;
+  save: (values: LoreValues, operationId: string, baseRevision?: number) => Promise<void>;
 }) {
   const initial: LoreValues = {
     title: props.initial.title,
@@ -193,34 +206,49 @@ function LoreForm(props: {
   const [values, setValues] = useState<LoreValues>(initial);
   const [baseline, setBaseline] = useState<LoreValues>(initial);
   const [status, setStatus] = useState<SaveStatus>({ kind: "idle" });
+  const [baseRevision] = useState(props.baseRevision);
+  // The key of an attempt whose outcome is not yet definite; reused by the next attempt.
+  const pendingKey = useRef<string | null>(null);
+  const inFlight = useRef(false);
   const dirty = !sameValues(values, baseline);
   useUnsavedWarning(dirty || status.kind === "uncertain");
   const set = (key: keyof LoreValues) => (e: { target: { value: string } }) =>
     setValues((v) => ({ ...v, [key]: e.target.value }));
 
   async function send(payload: LoreValues, operationId: string) {
+    if (inFlight.current) return; // one attempt at a time
+    inFlight.current = true;
+    pendingKey.current = operationId;
     setStatus({ kind: "saving" });
     try {
-      await props.save(payload, operationId);
+      await props.save(payload, operationId, baseRevision);
+      pendingKey.current = null;
       const next = props.resetOnSubmit ? EMPTY : payload;
       setBaseline(next);
       setValues((current) => (sameValues(current, payload) ? next : current));
       setStatus({ kind: "saved" });
     } catch (error) {
-      setStatus(
-        error instanceof NetworkError
-          ? { kind: "uncertain", values: payload, operationId }
-          : { kind: "failed", error },
-      );
+      if (!keepsKey(error)) pendingKey.current = null;
+      if (error instanceof NetworkError) {
+        setStatus({ kind: "uncertain", values: payload, operationId });
+      } else if (error instanceof ApiError && error.code === "operation_id_reused") {
+        setStatus({ kind: "applied_earlier" });
+      } else {
+        setStatus({ kind: "failed", error });
+      }
+    } finally {
+      inFlight.current = false;
     }
   }
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    // Saving the same text again after an unknown outcome is the same action: same key.
-    const again = status.kind === "uncertain" && sameValues(status.values, values);
-    void send(values, again ? status.operationId : crypto.randomUUID());
+    // Until an attempt's outcome is definite, every attempt reuses its key, even with
+    // changed text: the server then applies at most one of them (ADR-0007), and answers
+    // `operation_id_reused` if the earlier one had arrived.
+    void send(values, pendingKey.current ?? crypto.randomUUID());
   }
+  const saving = status.kind === "saving";
 
   return (
     <form aria-label={props.name} onSubmit={submit}>
@@ -228,7 +256,10 @@ function LoreForm(props: {
         {status.kind === "uncertain"
           ? "Not saved yet: the connection dropped, so this change may or may not have reached " +
             "the server. Your text is kept here. Retrying is safe: it cannot be applied twice."
-          : status.kind === "saving"
+          : status.kind === "applied_earlier"
+            ? "Your earlier save reached the server before the connection dropped. Reload " +
+              "the page to see it; your text is kept here so you can reapply newer changes."
+            : status.kind === "saving"
             ? "Saving…"
             : dirty
               ? "Unsaved changes."
@@ -238,7 +269,8 @@ function LoreForm(props: {
       </p>
       {status.kind === "failed" && <ErrorMessage error={status.error} />}
       {status.kind === "uncertain" && (
-        <button type="button" onClick={() => void send(status.values, status.operationId)}>
+        <button type="button" disabled={saving}
+          onClick={() => void send(status.values, status.operationId)}>
           Retry sending
         </button>
       )}
@@ -248,7 +280,7 @@ function LoreForm(props: {
       <label>GM secret (never published)
         <textarea value={values.gm_secret} onChange={set("gm_secret")} maxLength={100000} />
       </label>
-      <button type="submit">{props.submitLabel}</button>
+      <button type="submit" disabled={saving}>{props.submitLabel}</button>
     </form>
   );
 }

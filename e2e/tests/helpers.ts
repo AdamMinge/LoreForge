@@ -1,3 +1,4 @@
+import { appendFileSync } from "node:fs";
 import { expect, type Browser, type Page } from "@playwright/test";
 
 export const PLAYER_PASSWORD = "synthetic-e2e-player-pw";
@@ -27,6 +28,19 @@ export async function signIn(page: Page, email: string, password: string): Promi
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByText(/Signed in as/)).toBeVisible();
+  await recordSecrets(page);
+}
+
+/** Hands this session's cookie and CSRF token to scripts/e2e.sh, which then checks that
+ * neither appears in any service log (SEC-10). A no-op outside that script. */
+export async function recordSecrets(page: Page): Promise<void> {
+  const file = process.env.E2E_SECRETS_FILE;
+  if (!file) return;
+  const cookies = (await page.context().cookies()).filter((c) => c.httpOnly).map((c) => c.value);
+  const csrf = await page.evaluate(
+    async () => ((await (await fetch("/api/v1/me")).json()) as { csrf_token: string }).csrf_token,
+  );
+  appendFileSync(file, [...cookies, csrf].map((v) => `${v}\n`).join(""));
 }
 
 /** Same-origin fetch from inside the page, exactly as the app does (cookie + CSRF header). */
@@ -72,4 +86,5 @@ export async function redeemAsNewPlayer(page: Page, inviteHash: string, name: st
   await page.getByLabel(/Password/).fill(PLAYER_PASSWORD);
   await page.getByRole("button", { name: "Join campaign" }).click();
   await expect(page.getByText(`Signed in as ${name}`)).toBeVisible();
+  await recordSecrets(page);
 }

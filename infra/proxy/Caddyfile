@@ -2,17 +2,33 @@
 #   /api/*   -> the API (internal network only)
 #   anything -> the static web build, same origin (SPA fallback to index.html)
 {
-	# Listen ports inside the container; compose maps the same numbers on the host so
-	# redirects and certificates use the address players actually type.
-	http_port {$LOREFORGE_HTTP_PORT:80}
-	https_port {$LOREFORGE_HTTPS_PORT:443}
+	# Unprivileged listen ports inside the container (Caddy runs as a non-root user);
+	# compose maps the host ports players use (LOREFORGE_HTTPS_PORT/HTTP_PORT) onto them.
+	http_port 8080
+	https_port 8443
 	# No admin API: configuration changes need a container restart.
 	admin off
+	# Error logs (e.g. the API is unreachable) would otherwise include the request URI
+	# with its query string and every header except Cookie/Authorization, such as
+	# X-Csrf-Token. Keep method, host and remote address; drop the rest (SEC-10).
+	log default {
+		output stderr
+		format filter {
+			wrap json
+			fields {
+				request>uri delete
+				request>headers delete
+			}
+		}
+	}
 	servers {
+		# HTTP/3 needs a published UDP port; keep to TCP so no Alt-Svc points nowhere.
+		protocols h1 h2
 		timeouts {
 			read_header 10s
-			read_body 60s
-			write 120s
+			# Long enough for a 10 MiB upload over a slow link.
+			read_body 5m
+			write 5m
 			idle 2m
 		}
 		# No trusted_proxies: any X-Forwarded-* or Forwarded header a client sends is
@@ -31,8 +47,8 @@ https://{$LOREFORGE_SITE_ADDRESS} {
 	# root once. For option B (public DNS with ACME) remove this line.
 	tls internal
 
-	# No access log here: the API logs every request by route template only. Caddy's own
-	# error logs redact Cookie and Authorization headers by default.
+	# No access log here: the API logs every request by route template only. Caddy's
+	# error logs drop the URI and headers (global `log default` above).
 	encode zstd gzip
 
 	header {
@@ -66,6 +82,12 @@ https://{$LOREFORGE_SITE_ADDRESS} {
 
 	handle {
 		root * /srv
+		# Hashed build files never change; the app shell must be revalidated so a new
+		# deployment reaches players on their next load.
+		@hashed path /assets/*
+		header @hashed Cache-Control "public, max-age=31536000, immutable"
+		@shell not path /assets/*
+		header @shell Cache-Control "no-cache"
 		try_files {path} /index.html
 		file_server
 	}

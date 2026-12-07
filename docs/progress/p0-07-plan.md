@@ -72,7 +72,7 @@
     - a save whose response is lost after commit (`route.fetch` then abort) is retried with the same key: one effect;
     - a save that never reached the server stays visible as not saved.
   - Remote latency re-measured through the proxy.
-- [ ] **T5 Review and evidence:** an independent review; ADR-0002 validated (accepted, with decision #1 still open); ADR-0010 (jobs worker and reconnect); `evidence/P0-07.md`; progress.
+- [x] **T5 Review and evidence:** an independent review; ADR-0002 validated (accepted, with decision #1 still open); ADR-0010 (jobs worker and reconnect); `evidence/P0-07.md`; progress.
 
 ## Review focus
 

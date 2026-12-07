@@ -14,10 +14,16 @@ if [ "${1:-}" = "--https" ]; then MODE=https; shift; fi
 rand() { python3 -c 'import secrets; print(secrets.token_hex(16))'; }
 (cd "$ROOT/e2e" && [ -d node_modules ] || npm ci --no-fund --no-audit >/dev/null)
 
-check_logs() {  # check_logs <logfile> <secret>...
-  local logs="$1" status=0
-  shift
-  for secret in "$@" "synthetic-e2e-player-pw"; do
+check_logs() {  # check_logs <logfile> <secrets-file> <secret>...
+  local logs="$1" recorded=() status=0
+  mapfile -t recorded < "$2"
+  shift 2
+  if [ "${#recorded[@]}" -eq 0 ]; then
+    echo "FAIL: the journeys recorded no session or CSRF tokens to look for" >&2
+    status=1
+  fi
+  echo "session/CSRF tokens checked: ${#recorded[@]}"
+  for secret in "$@" "${recorded[@]}" "synthetic-e2e-player-pw"; do
     if [ -n "$secret" ] && grep -qF -- "$secret" "$logs"; then
       echo "FAIL: a password or session secret appeared in service logs" >&2
       status=1
@@ -42,13 +48,14 @@ if [ "$MODE" = https ]; then
       && chown -R $(id -u):$(id -g) /nss" >/dev/null
   status=0
   (cd "$ROOT/e2e" && E2E_BASE_URL="$PROD_ORIGIN" E2E_GM_EMAIL="gm@example.test" \
-    E2E_GM_PASSWORD="$PROD_GM_PASSWORD" E2E_CHROME_HOME="$CHROME_HOME" \
+    E2E_GM_PASSWORD="$PROD_GM_PASSWORD" E2E_SECRETS_FILE="$PROD_WORK/secrets.txt" E2E_CHROME_HOME="$CHROME_HOME" \
     E2E_HOST_RULES="MAP $PROD_HOST 127.0.0.1" E2E_COMPOSE="${PROD_COMPOSE[*]}" \
     E2E_NODE_HOSTS="$PROD_HOST=127.0.0.1" NODE_EXTRA_CA_CERTS="$PROD_CA" \
     NODE_OPTIONS="--require $ROOT/e2e/dns-map.cjs" \
     npx playwright test "$@") || status=$?
   "${PROD_COMPOSE[@]}" logs --no-color > "$PROD_WORK/logs.txt" 2>&1
-  check_logs "$PROD_WORK/logs.txt" "$PROD_GM_PASSWORD" "$PROD_DB_PASSWORD" || status=1
+  touch "$PROD_WORK/secrets.txt"
+  check_logs "$PROD_WORK/logs.txt" "$PROD_WORK/secrets.txt" "$PROD_GM_PASSWORD" "$PROD_DB_PASSWORD" || status=1
   exit "$status"
 fi
 
@@ -79,9 +86,10 @@ printf '%s\n' "$GM_PASSWORD" | "${COMPOSE[@]}" exec -T api \
 
 status=0
 (cd "$ROOT/e2e" && E2E_BASE_URL="http://127.0.0.1:25173" E2E_GM_EMAIL="gm@example.test" \
-  E2E_GM_PASSWORD="$GM_PASSWORD" npx playwright test "$@") || status=$?
+  E2E_GM_PASSWORD="$GM_PASSWORD" E2E_SECRETS_FILE="$WORK/secrets.txt" npx playwright test "$@") || status=$?
 
 "${COMPOSE[@]}" logs --no-color > "$WORK/logs.txt" 2>&1
 DB_PASSWORD="$(grep '^POSTGRES_PASSWORD=' "$ENV_FILE" | cut -d= -f2)"
-check_logs "$WORK/logs.txt" "$GM_PASSWORD" "$DB_PASSWORD" || status=1
+touch "$WORK/secrets.txt"
+check_logs "$WORK/logs.txt" "$WORK/secrets.txt" "$GM_PASSWORD" "$DB_PASSWORD" || status=1
 exit "$status"

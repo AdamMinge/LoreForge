@@ -3,8 +3,10 @@
 * **Claim.** ``FOR UPDATE SKIP LOCKED`` over runnable queued jobs and running jobs whose
   lease expired (a crashed worker), so two workers never run one job and none waits.
 * **Re-authorize.** The job's creator must still be allowed ``ai.use`` in its campaign.
-* **Retrieve** scoped context at claim time, then commit: no transaction or lock is held
-  while the provider is called.
+* **Count, then prepare.** The run and its lease are committed first; scoped context is
+  then retrieved and the prompt built. A failure while preparing fails that job alone
+  (``internal_error``) and never blocks the queue. No transaction or lock is held while
+  the provider is called.
 * **Fence.** The outcome is recorded only while this worker still holds the lease; a
   worker that lost it (it hung past the lease and another worker took over) writes
   nothing. A cancel requested meanwhile discards the result.
@@ -39,7 +41,7 @@ from loreforge_api.db import make_engine
 from loreforge_api.errors import ApiError
 from loreforge_api.lore.models import LoreEntry
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("loreforge_api.ai.worker")  # not __main__ under -m
 
 MAX_ATTEMPTS = 2  # per run: the first answer plus one bounded correction
 MAX_RUNS = 3  # per job, counting runs abandoned by a crash
@@ -48,6 +50,7 @@ BACKOFF = (timedelta(seconds=30), timedelta(minutes=2))  # before runs 2 and 3
 MAX_MODEL_CHARS = 64  # the ai_job.model column
 MAX_USAGE_KEYS = 10
 MAX_USAGE_VALUE = 10**12
+MAX_IDLE_BACKOFF_SECONDS = 30.0
 TRANSIENT = frozenset({"ai_unavailable"})
 
 
@@ -136,41 +139,65 @@ def claim(db: Session, *, owner: str, now: datetime, lease: timedelta) -> Claime
         _settle(job, "failed", now, "ai_not_authorized")
         db.commit()
         return Settled(job.id)
-    context = _context(
-        retrieve(db, job.campaign_id, job.notes), include_gm_secrets=job.include_gm_secrets
-    )
-    job.context_refs = [{"entry_id": str(c.id), "revision": c.revision} for c in context]
     job.status, job.lease_owner, job.lease_expires_at = "running", owner, now + lease
     job.run_count += 1
     job.started_at = job.started_at or now
     job.error_code = None
-    prompt = build_prompt(job.notes, context, include_gm_secrets=job.include_gm_secrets)
-    claimed = Claimed(job.id, owner, job.notes, prompt, frozenset(c.id for c in context))
-    db.commit()
-    return claimed
+    job_id, notes = job.id, job.notes
+    campaign_id, secrets = job.campaign_id, job.include_gm_secrets
+    db.commit()  # the run counts before any step that could fail
+    try:
+        context = _context(retrieve(db, campaign_id, notes), include_gm_secrets=secrets)
+        prompt = build_prompt(notes, context, include_gm_secrets=secrets)
+        claimed = Claimed(job_id, owner, notes, prompt, frozenset(c.id for c in context))
+        fenced = _fenced(db, job_id, owner)
+        if fenced is None:  # pragma: no cover - lost within the first seconds of a lease
+            db.rollback()
+            return Settled(job_id)
+        fenced.context_refs = [{"entry_id": str(c.id), "revision": c.revision} for c in context]
+        db.commit()
+        return claimed
+    except Exception as error:
+        db.rollback()
+        logger.error("ai_job_prepare_failed job=%s error_type=%s", job_id, type(error).__name__)
+        fenced = _fenced(db, job_id, owner)
+        if fenced is not None:
+            _settle(fenced, "failed", now, "internal_error")
+        db.commit()
+        return Settled(job_id)
 
 
-def _fenced(db: Session, claimed: Claimed) -> AiJob | None:
+def _fenced(db: Session, job_id: uuid.UUID, owner: str) -> AiJob | None:
     """The job, locked, only while this worker still holds its lease."""
     return db.scalars(
         select(AiJob)
         .where(
-            AiJob.id == claimed.job_id,
+            AiJob.id == job_id,
             AiJob.status == "running",
-            AiJob.lease_owner == claimed.owner,
+            AiJob.lease_owner == owner,
         )
         .with_for_update()
     ).first()
 
 
-def _heartbeat(db: Session, claimed: Claimed, until: datetime) -> bool:
-    job = _fenced(db, claimed)
+def _heartbeat(db: Session, claimed: Claimed, until: datetime) -> str:
+    """Renews the lease: "ok", "lost" (another worker owns the job) or "cancelled"."""
+    job = _fenced(db, claimed.job_id, claimed.owner)
     if job is None:
         db.rollback()
-        return False
+        return "lost"
+    if job.cancel_requested:
+        db.rollback()
+        return "cancelled"
     job.lease_expires_at = until
     db.commit()
-    return True
+    return "ok"
+
+
+def _clean(value: object, limit: int) -> str:
+    """Provider text the database can store: no NUL, no lone surrogates, bounded."""
+    text = str(value).encode("utf-8", "replace").decode("utf-8").replace("\x00", "")
+    return text[:limit]
 
 
 def _add_usage(run: _Run, usage: object) -> None:
@@ -179,17 +206,19 @@ def _add_usage(run: _Run, usage: object) -> None:
         return
     for key, value in list(usage.items())[:MAX_USAGE_KEYS]:
         if type(value) is int and 0 <= value <= MAX_USAGE_VALUE:
-            name = str(key)[:40]
+            name = _clean(key, 40)
             run.usage[name] = min(run.usage.get(name, 0) + value, MAX_USAGE_VALUE)
 
 
-def _call(claimed: Claimed, provider: AiProvider, run: _Run, heartbeat: Callable[[], bool]) -> None:
+def _call(claimed: Claimed, provider: AiProvider, run: _Run, heartbeat: Callable[[], str]) -> None:
     """The provider loop with one bounded correction. No transaction is open here."""
     prompt = claimed.prompt
     while run.attempts < MAX_ATTEMPTS:
-        if run.attempts and not heartbeat():
-            run.lease_lost = True
-            return
+        if run.attempts:
+            state = heartbeat()
+            if state != "ok":  # a cancel is recorded by _record; a lost lease is not ours
+                run.lease_lost = state == "lost"
+                return
         run.attempts += 1
         try:
             answer = provider.complete(prompt)
@@ -205,7 +234,7 @@ def _call(claimed: Claimed, provider: AiProvider, run: _Run, heartbeat: Callable
             )
             run.error_code = "ai_provider_error"
             return
-        run.model = str(answer.model)[:MAX_MODEL_CHARS] or None
+        run.model = _clean(answer.model, MAX_MODEL_CHARS) or None
         _add_usage(run, answer.usage)
         try:
             run.outcome = validate_extraction(answer.text, claimed.notes, claimed.context_ids)
@@ -227,7 +256,7 @@ def _result(outcome: ValidatedExtraction, corrections: list[str]) -> dict[str, A
 
 
 def _record(db: Session, claimed: Claimed, run: _Run, now: datetime) -> None:
-    job = _fenced(db, claimed)
+    job = _fenced(db, claimed.job_id, claimed.owner)
     if job is None:  # the lease was lost: another worker owns the job now
         db.rollback()
         logger.warning("ai_lease_lost job=%s", claimed.job_id)
@@ -284,7 +313,9 @@ def run_one(
             # Never leave the job running behind a live worker: record a visible failure.
             db.rollback()
             logger.error("ai_job_failed job=%s error_type=%s", claimed.job_id, type(error).__name__)
-            _record(db, claimed, replace(run, outcome=None, error_code="internal_error"), clock())
+            # Only the fixed code: whatever made the first write fail is left out.
+            failure = replace(run, outcome=None, error_code="internal_error", model=None, usage={})
+            _record(db, claimed, failure, clock())
     return True
 
 
@@ -297,15 +328,22 @@ def serve(
     owner: str | None = None,
     lease: timedelta = DEFAULT_LEASE,
 ) -> None:
-    """Runs jobs until ``stop`` is set; sleeps ``poll_seconds`` when idle or on errors."""
+    """Runs jobs until ``stop`` is set. Sleeps ``poll_seconds`` when idle; after errors
+    (e.g. the database is restarting) it backs off exponentially, up to 30 s."""
     owner = owner or f"{socket.gethostname()}:{os.getpid()}:{uuid.uuid4().hex[:8]}"
     logger.info("ai_worker_started owner=%s provider=%s", owner, provider.name)
+    failures = 0
     while not stop.is_set():
         try:
             worked = run_one(engine, provider, owner=owner, lease=lease)
-        except Exception as error:  # e.g. the database is restarting: retry after a pause
-            logger.error("ai_worker_error error_type=%s", type(error).__name__)
-            worked = False
+            failures = 0
+        except Exception as error:
+            failures += 1
+            logger.error(
+                "ai_worker_error error_type=%s failures=%s", type(error).__name__, failures
+            )
+            stop.wait(min(poll_seconds * 2 ** (failures - 1), MAX_IDLE_BACKOFF_SECONDS))
+            continue
         if not worked:
             stop.wait(poll_seconds)
     logger.info("ai_worker_stopped owner=%s", owner)

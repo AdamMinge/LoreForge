@@ -14,8 +14,16 @@ FROM deps AS build
 RUN npm run build
 
 FROM caddy:2.10 AS proxy
+# Runs as an unprivileged user on ports 8080/8443. The image grants the binary
+# cap_net_bind_service as a file capability, which a non-root process with every
+# capability dropped cannot exec, and which is not needed above port 1024: remove it.
+RUN setcap -r /usr/bin/caddy \
+  && addgroup -S -g 10001 caddy && adduser -S -D -H -u 10001 -G caddy caddy \
+  && mkdir -p /data /config && chown -R 10001:10001 /data /config
 COPY --from=build /app/dist /srv
-# The Caddyfile is mounted read-only by compose; the CA and certificates live in /data.
+USER 10001:10001
+# The Caddyfile is mounted read-only by compose; the CA and certificates live in /data,
+# a named volume that takes this ownership when first created.
 
 FROM deps AS dev
 ENV LOREFORGE_WEB_HOST=0.0.0.0
