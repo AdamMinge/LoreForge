@@ -27,16 +27,23 @@
 
 ## Tasks
 
-- [ ] **T1 Backup tool:**
+- [x] **T1 Backup tool:**
   - `scripts/backup.sh <project> <env-file> <out-dir> --passphrase-file <file>`, producing `loreforge-<timestamp>.tar.gpg` and `manifest.json`.
   - The manifest and row counts come from a small module (`loreforge_api.ops.manifest`), run inside the API container.
   - Pytest covers the manifest builder (versions, per-table counts, checksums) and checksum verification (a tampered file is refused).
-- [ ] **T2 Restore tool:**
+- [x] **T2 Restore tool:**
   - `scripts/restore.sh <archive> <project> <env-file> --passphrase-file <file>`.
   - It refuses a non-empty target and a wrong passphrase or a corrupted archive.
   - It verifies the checksums and the migration revision.
-- [ ] **T3 Drill:** `scripts/backup-restore-drill.sh` as described above, printing PASS/FAIL lines and the timings.
+- [x] **T3 Drill:** `scripts/backup-restore-drill.sh` as described above, printing PASS/FAIL lines and the timings.
 - [ ] **T4 Review + evidence:** an independent review; ADR-0011; `docs/runbooks/backup-restore.md`; `evidence/P0-08.md`; progress updates; the Phase 0 exit summary.
+
+## As built (deviations)
+
+- **Module split.** `loreforge_api.ops.manifest` is standard-library only, so the host scripts run it directly (`python3 -I`). `loreforge_api.ops.inventory` runs in the API container (versions; asset rows against files by SHA-256).
+- **Counts and dump share one snapshot.** psql exports a `REPEATABLE READ` snapshot, runs `pg_dump --snapshot`, then counts rows in the same transaction. The manifest's counts therefore match the dump exactly, even with concurrent writes.
+- **No queued AI job in the drill.** The production stack runs with `LOREFORGE_AI_PROVIDER=none`, so extraction answers 503 and the mock provider is refused in production. `ai_job` is still part of the row-count comparison.
+- **Olga, the outsider,** is a player in a second campaign, so her refusals in campaign A are real authorization decisions, not missing sessions.
 
 ## Review focus
 
