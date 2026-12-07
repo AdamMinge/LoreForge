@@ -16,16 +16,29 @@ _WORD = re.compile(r"[^\W_]{3,}")  # letters/digits only: nothing tsquery could 
 _STOP = frozenset(
     """the and for with into from that this was were are his her their they them then
     than but not you she him its our out who has had have will would been being
-    nie się jest oraz ale czy jak ten tak dla przez pod nad jego jej ich był była było
+    nie się jest oraz ale czy jak ten tak dla przez przy przed pod nad jego jej ich był była było
     który która które także tylko""".split()
 )
 
 
+# Polish diacritics are folded on both sides (built-in translate(), no extension needed)
+# and terms match by prefix: a cheap stand-in for stemming, so "Wilczej Skale" in the
+# notes finds the entry "Wilcza Skała". Precision is traded for recall (ADR-0009).
+_FOLD_FROM = "ąćęłńóśźżĄĆĘŁŃÓŚŹŻ"
+_FOLD_TO = "acelnoszzACELNOSZZ"
+_FOLD = str.maketrans(_FOLD_FROM, _FOLD_TO)
+
+
+def _prefix(word: str) -> str:
+    return word if len(word) <= 4 else word[: max(4, len(word) - 2)]
+
+
 def search_terms(notes: str) -> list[str]:
+    """Distinct folded prefixes of the notes' meaningful words, in order of appearance."""
     seen: dict[str, None] = {}
     for word in _WORD.findall(notes.lower()):
         if word not in _STOP:
-            seen.setdefault(word)
+            seen.setdefault(_prefix(word.translate(_FOLD)))
         if len(seen) >= MAX_TERMS:
             break
     return list(seen)
@@ -36,10 +49,9 @@ def retrieve(db: Session, campaign_id: uuid.UUID, notes: str) -> list[LoreEntry]
     terms = search_terms(notes)
     if not terms:
         return []
-    query = func.to_tsquery("simple", " | ".join(terms))
-    document = func.to_tsvector(
-        "simple", LoreEntry.title + " " + LoreEntry.summary + " " + LoreEntry.body
-    )
+    query = func.to_tsquery("simple", " | ".join(f"{term}:*" for term in terms))
+    text = LoreEntry.title + " " + LoreEntry.summary + " " + LoreEntry.body
+    document = func.to_tsvector("simple", func.lower(func.translate(text, _FOLD_FROM, _FOLD_TO)))
     return list(
         db.scalars(
             select(LoreEntry)

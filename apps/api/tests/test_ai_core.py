@@ -172,3 +172,11 @@ def test_the_mock_provider_replays_its_script_and_records_prompts() -> None:
 def test_no_provider_is_unavailable() -> None:
     with pytest.raises(ProviderUnavailable):
         NoProvider().complete(build_prompt(NOTES, [], include_gm_secrets=False))
+
+
+def test_search_terms_fold_polish_diacritics_and_use_prefixes() -> None:
+    from loreforge_api.ai.retrieval import search_terms
+
+    terms = search_terms("Kapitan Zofia zatopiła łódź przy Wilczej Skale; the fog")
+    assert terms == ["kapit", "zofi", "zatopi", "lodz", "wilcz", "skal", "fog"]
+    assert search_terms("a, b; ż!") == []  # too short or punctuation only

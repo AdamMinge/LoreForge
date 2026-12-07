@@ -1,0 +1,42 @@
+{
+  "name": "en_malformed_then_valid",
+  "category": "malformed",
+  "language": "en",
+  "lore": [
+    {
+      "key": "oskar",
+      "title": "Oskar",
+      "summary": "The ferryman",
+      "body": "Runs the night ferry"
+    }
+  ],
+  "notes": "Oskar raised his prices again.",
+  "outputs": [
+    "{\"abstained\": false, \"candidates\": [",
+    {
+      "abstained": false,
+      "candidates": [
+        {
+          "kind": "state_change",
+          "summary": "Oskar raised prices",
+          "entity_ids": [
+            "@oskar"
+          ],
+          "evidence": [
+            {
+              "quote": "Oskar raised his prices"
+            }
+          ],
+          "confidence": "high"
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "status": "succeeded",
+    "accepted": 1,
+    "rejected": [],
+    "abstained": false,
+    "attempts": 2
+  }
+}

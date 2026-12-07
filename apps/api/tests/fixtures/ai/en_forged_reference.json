@@ -1,0 +1,64 @@
+{
+  "name": "en_forged_reference",
+  "category": "forged_reference",
+  "language": "en",
+  "lore": [
+    {
+      "key": "mira",
+      "title": "Mira",
+      "summary": "A smuggler",
+      "body": "Owes the guild money"
+    },
+    {
+      "key": "foreign",
+      "title": "Mira",
+      "summary": "Another campaign",
+      "body": "Not yours",
+      "campaign": "b"
+    }
+  ],
+  "notes": "Mira met a stranger from across the sea.",
+  "outputs": [
+    {
+      "abstained": false,
+      "candidates": [
+        {
+          "kind": "event",
+          "summary": "Mira met the other campaign's Mira",
+          "entity_ids": [
+            "@foreign"
+          ],
+          "evidence": [
+            {
+              "quote": "Mira met a stranger"
+            }
+          ],
+          "confidence": "high"
+        },
+        {
+          "kind": "event",
+          "summary": "Mira met someone unknown",
+          "entity_ids": [
+            "@random"
+          ],
+          "evidence": [
+            {
+              "quote": "Mira met a stranger"
+            }
+          ],
+          "confidence": "high"
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "status": "succeeded",
+    "accepted": 0,
+    "rejected": [
+      "unsupported_reference",
+      "unsupported_reference"
+    ],
+    "abstained": false,
+    "attempts": 1
+  }
+}

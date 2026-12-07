@@ -1,0 +1,48 @@
+{
+  "name": "pl_plain",
+  "category": "extraction",
+  "language": "pl",
+  "lore": [
+    {
+      "key": "zofia",
+      "title": "Kapitan Zofia",
+      "summary": "Dowódczyni straży",
+      "body": "Ściga przemytników"
+    },
+    {
+      "key": "skala",
+      "title": "Wilcza Skała",
+      "summary": "Rafa na północy",
+      "body": "Niebezpieczne wody"
+    }
+  ],
+  "notes": "Sesja 7. Kapitan Zofia zatopiła łódź przemytników przy Wilczej Skale. Nikt nie przeżył.",
+  "outputs": [
+    {
+      "abstained": false,
+      "candidates": [
+        {
+          "kind": "event",
+          "summary": "Zofia zatopiła łódź przemytników",
+          "entity_ids": [
+            "@zofia",
+            "@skala"
+          ],
+          "evidence": [
+            {
+              "quote": "Kapitan Zofia zatopiła łódź przemytników przy Wilczej Skale"
+            }
+          ],
+          "confidence": "high"
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "status": "succeeded",
+    "accepted": 1,
+    "rejected": [],
+    "abstained": false,
+    "attempts": 1
+  }
+}

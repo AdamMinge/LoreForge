@@ -1,0 +1,55 @@
+{
+  "name": "en_plain",
+  "category": "extraction",
+  "language": "en",
+  "lore": [
+    {
+      "key": "mira",
+      "title": "Mira",
+      "summary": "A smuggler",
+      "body": "Owes the guild money"
+    },
+    {
+      "key": "oskar",
+      "title": "Oskar",
+      "summary": "The ferryman",
+      "body": "Runs the night ferry"
+    },
+    {
+      "key": "foreign",
+      "title": "Mira",
+      "summary": "Another campaign",
+      "body": "Not yours",
+      "campaign": "b"
+    }
+  ],
+  "notes": "Session 4. Mira paid the ferryman Oskar five gold coins to cross at night.",
+  "outputs": [
+    {
+      "abstained": false,
+      "candidates": [
+        {
+          "kind": "event",
+          "summary": "Mira paid Oskar to cross",
+          "entity_ids": [
+            "@mira",
+            "@oskar"
+          ],
+          "evidence": [
+            {
+              "quote": "Mira paid the ferryman Oskar five gold coins"
+            }
+          ],
+          "confidence": "high"
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "status": "succeeded",
+    "accepted": 1,
+    "rejected": [],
+    "abstained": false,
+    "attempts": 1
+  }
+}

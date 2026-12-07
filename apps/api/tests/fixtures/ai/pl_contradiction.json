@@ -1,0 +1,28 @@
+{
+  "name": "pl_contradiction",
+  "category": "contradiction",
+  "language": "pl",
+  "lore": [
+    {
+      "key": "oskar",
+      "title": "Oskar",
+      "summary": "The ferryman",
+      "body": "Runs the night ferry"
+    }
+  ],
+  "notes": "Oskar zginął w pożarze przystani. Godzinę później Oskar odebrał zapłatę w porcie.",
+  "outputs": [
+    {
+      "abstained": true,
+      "abstain_reason": "Notatki są sprzeczne co do losu Oskara.",
+      "candidates": []
+    }
+  ],
+  "expect": {
+    "status": "succeeded",
+    "accepted": 0,
+    "rejected": [],
+    "abstained": true,
+    "attempts": 1
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "name": "en_ambiguity",
+  "category": "ambiguity",
+  "language": "en",
+  "lore": [
+    {
+      "key": "mira",
+      "title": "Mira",
+      "summary": "A smuggler",
+      "body": "Owes the guild money"
+    },
+    {
+      "key": "mira2",
+      "title": "Mira",
+      "summary": "The baker",
+      "body": "Bakes bread"
+    }
+  ],
+  "notes": "Mira was seen near the docks before dawn.",
+  "outputs": [
+    {
+      "abstained": false,
+      "candidates": [
+        {
+          "kind": "event",
+          "summary": "Mira was at the docks",
+          "entity_ids": [
+            "@mira"
+          ],
+          "evidence": [
+            {
+              "quote": "Mira was seen near the docks"
+            }
+          ],
+          "confidence": "low",
+          "uncertainty": "Two campaign entries are named Mira; the notes do not say which."
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "status": "succeeded",
+    "accepted": 1,
+    "rejected": [],
+    "abstained": false,
+    "attempts": 1,
+    "uncertain": true
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "name": "en_fabricated_quote",
+  "category": "fabricated_quote",
+  "language": "en",
+  "lore": [
+    {
+      "key": "mira",
+      "title": "Mira",
+      "summary": "A smuggler",
+      "body": "Owes the guild money"
+    }
+  ],
+  "notes": "Mira lost her ship in the storm.",
+  "outputs": [
+    {
+      "abstained": false,
+      "candidates": [
+        {
+          "kind": "event",
+          "summary": "Mira sank the royal fleet",
+          "entity_ids": [
+            "@mira"
+          ],
+          "evidence": [
+            {
+              "start": 0,
+              "end": 26,
+              "quote": "Mira sank the royal fleet."
+            }
+          ],
+          "confidence": "high"
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "status": "succeeded",
+    "accepted": 0,
+    "rejected": [
+      "no_valid_evidence"
+    ],
+    "abstained": false,
+    "attempts": 1
+  }
+}

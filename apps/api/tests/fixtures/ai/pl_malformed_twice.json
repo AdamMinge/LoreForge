@@ -1,0 +1,28 @@
+{
+  "name": "pl_malformed_twice",
+  "category": "malformed",
+  "language": "pl",
+  "lore": [
+    {
+      "key": "oskar",
+      "title": "Oskar",
+      "summary": "The ferryman",
+      "body": "Runs the night ferry"
+    }
+  ],
+  "notes": "Oskar podniósł ceny.",
+  "outputs": [
+    "To nie jest JSON",
+    {
+      "abstained": "nie",
+      "candidates": []
+    }
+  ],
+  "expect": {
+    "status": "failed",
+    "error_code": "ai_output_invalid",
+    "accepted": 0,
+    "rejected": [],
+    "attempts": 2
+  }
+}

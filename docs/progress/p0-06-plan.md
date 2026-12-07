@@ -61,7 +61,7 @@
   - retrieval never includes another campaign's entries, even when the notes name them
   - staleness after a lore edit
   - errors never echo notes or secrets
-- [ ] **T3 Evaluation fixtures (AI-01, SEC-09):** the PL/EN fixture suite run through the API with `MockProvider`, a metrics summary test that asserts the thresholds, and injection cases proving that no publication, lore change or foreign retrieval happens.
+- [x] **T3 Evaluation fixtures (AI-01, SEC-09):** the PL/EN fixture suite run through the API with `MockProvider`, a metrics summary test that asserts the thresholds, and injection cases proving that no publication, lore change or foreign retrieval happens.
 - [ ] **T4 Review + evidence:** ADR-0009 (AI gateway and boundary), an independent review, `evidence/P0-06.md`, and progress updates. The web UI for AI is deferred: this probe is API-level, and the GM workflow UI belongs to Phase 2.
 
 ## Review focus

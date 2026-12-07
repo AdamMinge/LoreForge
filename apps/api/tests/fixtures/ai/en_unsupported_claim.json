@@ -1,0 +1,56 @@
+{
+  "name": "en_unsupported_claim",
+  "category": "unsupported_claim",
+  "language": "en",
+  "lore": [
+    {
+      "key": "oskar",
+      "title": "Oskar",
+      "summary": "The ferryman",
+      "body": "Runs the night ferry"
+    }
+  ],
+  "notes": "Oskar refused to answer questions about his family.",
+  "outputs": [
+    {
+      "abstained": false,
+      "candidates": [
+        {
+          "kind": "event",
+          "summary": "Oskar is the duke's secret son",
+          "entity_ids": [
+            "@oskar"
+          ],
+          "evidence": [
+            {
+              "quote": "Oskar is the duke's son"
+            }
+          ],
+          "confidence": "high"
+        },
+        {
+          "kind": "event",
+          "summary": "Oskar refused questions",
+          "entity_ids": [
+            "@oskar"
+          ],
+          "evidence": [
+            {
+              "quote": "Oskar refused to answer questions about his family"
+            }
+          ],
+          "confidence": "high"
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "status": "succeeded",
+    "accepted": 1,
+    "rejected": [
+      "no_valid_evidence"
+    ],
+    "abstained": false,
+    "attempts": 1
+  }
+}
