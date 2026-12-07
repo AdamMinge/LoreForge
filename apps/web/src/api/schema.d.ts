@@ -854,6 +854,8 @@ export interface components {
             schema_version: string;
             /** Stale */
             stale: boolean;
+            /** Started At */
+            started_at: string | null;
             /**
              * Status
              * @enum {string}
@@ -1113,11 +1115,20 @@ export interface components {
         };
         /** EvidenceView */
         EvidenceView: {
-            /** End */
+            /**
+             * End
+             * @description End offset (exclusive), in Unicode code points.
+             */
             end: number;
-            /** Quote */
+            /**
+             * Quote
+             * @description Exactly `notes[start:end]`, checked by the server.
+             */
             quote: string;
-            /** Start */
+            /**
+             * Start
+             * @description Offset of the quote in `notes`, in Unicode code points.
+             */
             start: number;
         };
         /** ExtractionRequest */

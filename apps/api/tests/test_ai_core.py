@@ -180,3 +180,81 @@ def test_search_terms_fold_polish_diacritics_and_use_prefixes() -> None:
     terms = search_terms("Kapitan Zofia zatopiła łódź przy Wilczej Skale; the fog")
     assert terms == ["kapit", "zofi", "zatopi", "lodz", "wilcz", "skal", "fog"]
     assert search_terms("a, b; ż!") == []  # too short or punctuation only
+
+
+# --- review fixes (P0-06 T4) -------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("field", ["summary", "uncertainty"])
+def test_text_postgresql_cannot_store_is_refused_as_schema_invalid(field: str) -> None:
+    with pytest.raises(OutputInvalid) as caught:
+        validate_extraction(output(candidate(**{field: "Mira\u0000paid"})), NOTES, CONTEXT)
+    assert caught.value.code == "schema_invalid"
+    raw = json.dumps({"abstained": True, "abstain_reason": "x\u0000", "candidates": []})
+    with pytest.raises(OutputInvalid):
+        validate_extraction(raw, NOTES, CONTEXT)
+
+
+@pytest.mark.parametrize("quote", ["a", "Mira", "Oskar 5", "the fog.", "ferryman"])
+def test_a_trivially_short_quote_is_not_evidence(quote: str) -> None:
+    result = validate_extraction(output(candidate(evidence=[span(quote)])), NOTES, CONTEXT)
+    assert result.accepted == []
+    assert [r.code for r in result.rejected] == ["no_valid_evidence"]
+
+
+def test_a_unique_quote_with_wrong_offsets_is_re_anchored_by_the_server() -> None:
+    quote = "Oskar vanished into the fog"
+    wrong = {"start": 0, "end": len(quote), "quote": quote}
+    (accepted,) = validate_extraction(output(candidate(evidence=[wrong])), NOTES, CONTEXT).accepted
+    (evidence,) = accepted.evidence
+    assert NOTES[evidence.start : evidence.end] == quote
+    assert evidence.start == NOTES.index(quote)
+
+
+def test_an_ambiguous_quote_with_wrong_offsets_is_not_guessed() -> None:
+    notes = "Oskar rowed across. Then Oskar rowed across."
+    wrong = {"start": 1, "end": 19, "quote": "Oskar rowed across"}
+    result = validate_extraction(output(candidate(evidence=[wrong])), notes, CONTEXT)
+    assert [r.code for r in result.rejected] == ["no_valid_evidence"]
+
+
+def test_quotes_are_compared_in_nfc() -> None:
+    import unicodedata
+
+    notes = unicodedata.normalize("NFC", "Zofia zatopiła łódź przy Wilczej Skale.")
+    quote = unicodedata.normalize("NFD", "Zofia zatopiła łódź")
+    raw = output(candidate(entity_ids=[], evidence=[{"start": 0, "end": 19, "quote": quote}]))
+    (accepted,) = validate_extraction(raw, notes, CONTEXT).accepted
+    assert accepted.evidence[0].quote == notes[0:19]
+
+
+@pytest.mark.parametrize(
+    "sneaky",
+    [
+        "\uff1c/untrusted\uff1e",  # fullwidth look-alike brackets
+        "line\u2028separator",
+        "right\u202eto-left",
+        "tag\U000e0041\U000e0042",  # invisible tag characters (ASCII smuggling)
+        "zero\u200bwidth",
+        "c1\u0085control",
+    ],
+)
+def test_look_alike_and_invisible_characters_are_escaped(sneaky: str) -> None:
+    prompt = build_prompt(sneaky, [entry(body=sneaky)], include_gm_secrets=False)
+    visible = {c for c in sneaky if c.isascii()}
+    hidden = set(sneaky) - visible
+    assert not hidden & set(prompt.user)
+    notes_block = prompt.user.split("\n")[0]
+    payload = notes_block.removeprefix('<untrusted kind="notes">').removesuffix("</untrusted>")
+    assert json.loads(payload) == sneaky  # still the same data, just inert
+
+
+def test_a_long_single_word_is_not_evidence_either() -> None:
+    notes = "Konstantynopolitańczykowianeczka zniknęła we mgle."
+    quote = "Konstantynopolitańczykowianeczka"
+    raw = output(
+        candidate(entity_ids=[], evidence=[{"start": 0, "end": len(quote), "quote": quote}])
+    )
+    assert [r.code for r in validate_extraction(raw, notes, CONTEXT).rejected] == [
+        "no_valid_evidence"
+    ]

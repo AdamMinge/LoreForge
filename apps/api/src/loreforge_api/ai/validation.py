@@ -2,6 +2,8 @@
 assertion: quotes must match the notes exactly and references must be in the context
 the server itself retrieved."""
 
+import re
+import unicodedata
 import uuid
 from dataclasses import dataclass
 
@@ -10,6 +12,10 @@ from pydantic import ValidationError
 from loreforge_api.ai.schema import Candidate, Evidence, ExtractionOutput
 
 MAX_RAW_CHARS = 100_000
+# A quote must carry some meaning of its own: a lone name or a letter proves nothing.
+MIN_QUOTE_CHARS = 12
+MIN_QUOTE_WORDS = 2
+_WORDS = re.compile(r"[^\W_]+")
 
 
 class OutputInvalid(Exception):
@@ -34,10 +40,23 @@ class ValidatedExtraction:
     rejected: list[Rejection]
 
 
-def _evidence_holds(evidence: Evidence, notes: str) -> bool:
-    return evidence.start < evidence.end <= len(notes) and (
-        notes[evidence.start : evidence.end] == evidence.quote
-    )
+def _anchored(evidence: Evidence, notes: str) -> Evidence | None:
+    """The evidence as an exact span of the notes, or None.
+
+    Offsets are Python code points into the (NFC) notes. The model sees the notes
+    JSON-escaped, so its offsets are treated as hints: a quote found exactly once in the
+    notes is re-anchored by the server; an ambiguous one is never guessed.
+    """
+    quote = unicodedata.normalize("NFC", evidence.quote)
+    if len(quote.strip()) < MIN_QUOTE_CHARS or len(_WORDS.findall(quote)) < MIN_QUOTE_WORDS:
+        return None
+    start, end = evidence.start, evidence.end
+    if not (start < end <= len(notes) and notes[start:end] == quote):
+        start = notes.find(quote)
+        if start < 0 or notes.find(quote, start + 1) >= 0:
+            return None
+        end = start + len(quote)
+    return Evidence(start=start, end=end, quote=quote)
 
 
 def validate_extraction(
@@ -62,7 +81,7 @@ def validate_extraction(
         if any(entity not in context_ids for entity in candidate.entity_ids):
             rejected.append(Rejection(index, "unsupported_reference"))
             continue
-        evidence = [e for e in candidate.evidence if _evidence_holds(e, notes)]
+        evidence = [e for e in (_anchored(e, notes) for e in candidate.evidence) if e]
         if not evidence:
             rejected.append(Rejection(index, "no_valid_evidence"))
             continue

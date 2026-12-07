@@ -148,6 +148,18 @@
             "title": "Stale",
             "type": "boolean"
           },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
           "status": {
             "enum": [
               "queued",
@@ -192,6 +204,7 @@
           "error_code",
           "usage",
           "created_at",
+          "started_at",
           "finished_at"
         ],
         "title": "AiJobView",
@@ -834,14 +847,17 @@
       "EvidenceView": {
         "properties": {
           "end": {
+            "description": "End offset (exclusive), in Unicode code points.",
             "title": "End",
             "type": "integer"
           },
           "quote": {
+            "description": "Exactly `notes[start:end]`, checked by the server.",
             "title": "Quote",
             "type": "string"
           },
           "start": {
+            "description": "Offset of the quote in `notes`, in Unicode code points.",
             "title": "Start",
             "type": "integer"
           }

@@ -23,6 +23,7 @@
     "error_code": "ai_output_invalid",
     "accepted": 0,
     "rejected": [],
-    "attempts": 2
+    "attempts": 2,
+    "supported": []
   }
 }

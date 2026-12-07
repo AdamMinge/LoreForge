@@ -40,6 +40,7 @@
       "no_valid_evidence"
     ],
     "abstained": false,
-    "attempts": 1
+    "attempts": 1,
+    "supported": []
   }
 }

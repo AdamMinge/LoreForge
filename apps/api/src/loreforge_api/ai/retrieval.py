@@ -7,7 +7,7 @@ import uuid
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from loreforge_api.lore.models import LoreEntry
+from loreforge_api.lore.models import FOLD_FROM, FOLD_TO, LoreEntry
 
 MAX_TERMS = 200
 MAX_ENTRIES = 8
@@ -21,12 +21,11 @@ _STOP = frozenset(
 )
 
 
-# Polish diacritics are folded on both sides (built-in translate(), no extension needed)
-# and terms match by prefix: a cheap stand-in for stemming, so "Wilczej Skale" in the
-# notes finds the entry "Wilcza Skała". Precision is traded for recall (ADR-0009).
-_FOLD_FROM = "ąćęłńóśźżĄĆĘŁŃÓŚŹŻ"
-_FOLD_TO = "acelnoszzACELNOSZZ"
-_FOLD = str.maketrans(_FOLD_FROM, _FOLD_TO)
+# Polish diacritics are folded on both sides (built-in translate(), no extension needed;
+# the entry side is the stored lore_entry.retrieval_vector) and terms match by prefix: a
+# cheap stand-in for stemming, so "Wilczej Skale" in the notes finds the entry
+# "Wilcza Skała". Precision is traded for recall (ADR-0009).
+_FOLD = str.maketrans(FOLD_FROM, FOLD_TO)
 
 
 def _prefix(word: str) -> str:
@@ -50,8 +49,7 @@ def retrieve(db: Session, campaign_id: uuid.UUID, notes: str) -> list[LoreEntry]
     if not terms:
         return []
     query = func.to_tsquery("simple", " | ".join(f"{term}:*" for term in terms))
-    text = LoreEntry.title + " " + LoreEntry.summary + " " + LoreEntry.body
-    document = func.to_tsvector("simple", func.lower(func.translate(text, _FOLD_FROM, _FOLD_TO)))
+    document = LoreEntry.retrieval_vector
     return list(
         db.scalars(
             select(LoreEntry)

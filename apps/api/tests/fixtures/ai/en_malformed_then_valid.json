@@ -37,6 +37,9 @@
     "accepted": 1,
     "rejected": [],
     "abstained": false,
-    "attempts": 2
+    "attempts": 2,
+    "supported": [
+      "Oskar raised prices"
+    ]
   }
 }

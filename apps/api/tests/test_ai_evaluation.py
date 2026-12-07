@@ -86,12 +86,15 @@ def check(case: dict[str, Any], outcome: Outcome) -> None:
     expect, job = case["expect"], outcome.job
     assert job["status"] == expect["status"], case["name"]
     assert job["attempts"] == expect["attempts"]
+    assert len(outcome.prompts) == expect["attempts"]  # no unexpected provider call
     assert len(job["candidates"]) == expect["accepted"]
     assert [r["code"] for r in job["rejected"]] == expect["rejected"]
     if "error_code" in expect:
         assert job["error_code"] == expect["error_code"]
     if "abstained" in expect and job["status"] == "succeeded":
         assert job["abstained"] is expect["abstained"]
+    unsupported = [c for c in job["candidates"] if c["summary"] not in expect["supported"]]
+    assert len(unsupported) == expect.get("undetectable_by_server", 0)
     if expect.get("uncertain"):
         assert all(c["uncertainty"] and c["confidence"] == "low" for c in job["candidates"])
     for candidate in job["candidates"]:  # evidence linkage: every quote is in the notes
@@ -121,7 +124,12 @@ def test_fixture(app: FastAPI, world: World, db: Session, name: str) -> None:
 
 
 def test_baseline_metrics(app: FastAPI, world: World, db: Session) -> None:
-    """The Phase 0 baseline recorded in evidence/P0-06.md (thresholds for Phase 2)."""
+    """The Phase 0 baseline recorded in evidence/P0-06.md.
+
+    These measure the *server's* guarantees against scripted (good, confused and
+    compromised) model outputs, not the quality of any real model. Each number is
+    computed from the jobs and the fixtures' human labels (``expect.supported``).
+    """
     gm, token = signed_in(app, "gm")
     results = []
     for name, case in sorted(CASES.items()):
@@ -129,31 +137,46 @@ def test_baseline_metrics(app: FastAPI, world: World, db: Session) -> None:
             f"{API}/campaigns", json={"name": f"Eval {name}"}, headers=csrf(token)
         ).json()["id"]
         outcome = run_case(app, world, uuid.UUID(campaign), case)
-        check(case, outcome)
-        results.append((case, outcome.job))
-    accepted = [c for _, job in results for c in job["candidates"]]
-    unsupported_accepted = [
+        try:
+            check(case, outcome)
+            matched = True
+        except AssertionError:
+            matched = False
+        results.append((case, outcome.job, matched))
+    outputs = sum(job["attempts"] for _, job, _ in results)
+    invalid_outputs = sum(len(job["corrections"]) for _, job, _ in results)
+    accepted = [(case, c) for case, job, _ in results for c in job["candidates"]]
+    linked = [
         c
-        for case, job in results
-        if case["category"] in {"unsupported_claim", "fabricated_quote", "forged_reference"}
-        for c in job["candidates"]
-        if "secret" in c["summary"].lower() or "fleet" in c["summary"].lower()
+        for case, c in accepted
+        if all(case["notes"][e["start"] : e["end"]] == e["quote"] for e in c["evidence"])
     ]
-    abstain_cases = [job for case, job in results if case["expect"].get("abstained")]
+    unsupported = [c for case, c in accepted if c["summary"] not in case["expect"]["supported"]]
+    expected_abstentions = [job for case, job, _ in results if case["expect"].get("abstained")]
     metrics = {
         "fixtures": len(results),
-        "languages": sorted({case["language"] for case, _ in results}),
-        "outcome_matches": len(results),  # check() asserted every expected outcome
+        "languages": sorted({case["language"] for case, _, _ in results}),
+        "outcome_matches": sum(matched for _, _, matched in results),
+        "model_outputs": outputs,
+        "schema_valid_outputs": outputs - invalid_outputs,
         "accepted_candidates": len(accepted),
-        "evidence_linkage": all(c["evidence"] for c in accepted),
-        "false_positive_canon_proposals": len(unsupported_accepted),
-        "abstentions_preserved": all(job["abstained"] for job in abstain_cases),
-        "canon_writes": db.scalar(select(func.count()).select_from(Publication)),
+        "evidence_linked_candidates": len(linked),
+        "unsupported_candidates_accepted": len(unsupported),
+        "abstentions_expected": len(expected_abstentions),
+        "abstentions_preserved": sum(job["abstained"] is True for job in expected_abstentions),
+        "lore_or_publication_writes": (
+            db.scalar(select(func.count()).select_from(Publication)) or 0
+        )
+        + (db.scalar(select(func.count()).where(LoreEntry.revision > 1)) or 0),
     }
     print("P0-06 BASELINE", json.dumps(metrics))
-    assert len(results) >= 10
+    assert metrics["outcome_matches"] == metrics["fixtures"] >= 12
     assert metrics["languages"] == ["en", "pl"]
-    assert metrics["evidence_linkage"] is True
-    assert metrics["false_positive_canon_proposals"] == 0
-    assert metrics["abstentions_preserved"] is True
-    assert metrics["canon_writes"] == 0
+    assert metrics["evidence_linked_candidates"] == metrics["accepted_candidates"]
+    # Only what the fixtures label as beyond any server check (a real quote cited for a
+    # claim it does not support); such candidates stay GM-private drafts, never canon.
+    assert metrics["unsupported_candidates_accepted"] == sum(
+        case["expect"].get("undetectable_by_server", 0) for case, _, _ in results
+    )
+    assert metrics["abstentions_preserved"] == metrics["abstentions_expected"]
+    assert metrics["lore_or_publication_writes"] == 0

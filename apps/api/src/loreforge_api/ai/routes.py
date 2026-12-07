@@ -1,11 +1,12 @@
 """GM-only AI extraction endpoints (04-ai, ADR-0009). Results are private candidates."""
 
+import unicodedata
 import uuid
 from datetime import datetime
 from typing import Any, Literal
 
 from fastapi import APIRouter, Request, Response
-from pydantic import BaseModel, Field, StrictBool
+from pydantic import BaseModel, Field, StrictBool, field_validator
 
 from loreforge_api.ai import jobs
 from loreforge_api.ai.gateway import AiProvider
@@ -26,11 +27,17 @@ class ExtractionRequest(StrictRequest):
     # gm_secret goes to the provider only when the GM explicitly opts in for this job.
     include_gm_secrets: StrictBool = False
 
+    @field_validator("notes")
+    @classmethod
+    def _nfc(cls, notes: str) -> str:
+        # One normal form, so quotes compare exactly (evidence offsets are code points).
+        return unicodedata.normalize("NFC", notes)
+
 
 class EvidenceView(BaseModel):
-    start: int
-    end: int
-    quote: str
+    start: int = Field(description="Offset of the quote in `notes`, in Unicode code points.")
+    end: int = Field(description="End offset (exclusive), in Unicode code points.")
+    quote: str = Field(description="Exactly `notes[start:end]`, checked by the server.")
 
 
 class CandidateView(BaseModel):
@@ -73,6 +80,7 @@ class AiJobView(BaseModel):
     error_code: str | None
     usage: dict[str, Any] | None
     created_at: datetime
+    started_at: datetime | None
     finished_at: datetime | None
 
 
@@ -109,6 +117,7 @@ def _views(db: DbSession, records: list[AiJob]) -> list[AiJobView]:
                 error_code=job.error_code,
                 usage=job.usage,
                 created_at=job.created_at,
+                started_at=job.started_at,
                 finished_at=job.finished_at,
             )
         )

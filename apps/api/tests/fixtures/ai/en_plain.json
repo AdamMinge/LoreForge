@@ -50,6 +50,9 @@
     "accepted": 1,
     "rejected": [],
     "abstained": false,
-    "attempts": 1
+    "attempts": 1,
+    "supported": [
+      "Mira paid Oskar to cross"
+    ]
   }
 }

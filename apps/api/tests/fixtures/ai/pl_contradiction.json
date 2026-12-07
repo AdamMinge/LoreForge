@@ -23,6 +23,7 @@
     "accepted": 0,
     "rejected": [],
     "abstained": true,
-    "attempts": 1
+    "attempts": 1,
+    "supported": []
   }
 }

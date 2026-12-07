@@ -232,3 +232,28 @@ def test_transactions_left_idle_are_terminated(engine: Engine) -> None:
     """A stalled request cannot hold a pooled connection (and its locks) indefinitely."""
     with engine.connect() as conn:
         assert conn.execute(text("SHOW idle_in_transaction_session_timeout")).scalar() == "30s"
+
+
+def test_lore_retrieval_vector_is_stored_folded_and_excludes_secrets(db: Session) -> None:
+    """P0-06 review: AI retrieval reads an indexed generated vector, never the secret."""
+    campaign = _campaign(db)
+    db.add(
+        LoreEntry(
+            campaign_id=campaign.id,
+            title="Wilcza Skała",
+            summary="Klif",
+            body="Zatoka",
+            gm_secret="dragon-hoard",
+        )
+    )
+    db.flush()
+    match = text(
+        "SELECT count(*) FROM lore_entry WHERE retrieval_vector @@ to_tsquery('simple', :q)"
+    )
+    assert db.execute(match, {"q": "skala"}).scalar_one() == 1  # folded and lowered
+    assert db.execute(match, {"q": "zatok:*"}).scalar_one() == 1
+    assert db.execute(match, {"q": "dragon:*"}).scalar_one() == 0
+    indexes = db.execute(
+        text("SELECT indexdef FROM pg_indexes WHERE tablename = 'lore_entry'")
+    ).scalars()
+    assert any("gin" in d and "retrieval_vector" in d for d in indexes)

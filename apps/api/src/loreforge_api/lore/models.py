@@ -10,22 +10,39 @@ from datetime import datetime
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
+    Computed,
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
+    Index,
     String,
     Text,
     UniqueConstraint,
     func,
 )
+from sqlalchemy.dialects.postgresql import TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column
 
 from loreforge_api.db import Base, created_at_column, id_column
 
+# AI retrieval document (ADR-0009): title, summary and body only (never gm_secret),
+# lowered, with Polish diacritics folded. Stored and GIN-indexed so retrieval does not
+# re-parse every entry per request (P0-06 review).
+FOLD_FROM = "ąćęłńóśźżĄĆĘŁŃÓŚŹŻ"
+FOLD_TO = "acelnoszzACELNOSZZ"
+RETRIEVAL_DOCUMENT = (
+    "to_tsvector('simple'::regconfig, lower(translate("
+    "title || ' ' || summary || ' ' || body, "
+    f"'{FOLD_FROM}', '{FOLD_TO}')))"
+)
+
 
 class LoreEntry(Base):
     __tablename__ = "lore_entry"
-    __table_args__ = (UniqueConstraint("campaign_id", "id"),)
+    __table_args__ = (
+        UniqueConstraint("campaign_id", "id"),
+        Index("ix_lore_entry_retrieval_vector", "retrieval_vector", postgresql_using="gin"),
+    )
 
     id: Mapped[uuid.UUID] = id_column()
     campaign_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("campaign.id"), index=True)
@@ -38,6 +55,9 @@ class LoreEntry(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
     revision: Mapped[int] = mapped_column(default=1, server_default="1")
+    retrieval_vector: Mapped[str] = mapped_column(
+        TSVECTOR, Computed(RETRIEVAL_DOCUMENT, persisted=True), deferred=True
+    )
 
 
 class LoreRelation(Base):

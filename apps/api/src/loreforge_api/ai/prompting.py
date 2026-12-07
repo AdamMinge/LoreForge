@@ -2,6 +2,7 @@
 ``>`` escaped, so nothing inside can close its block or open a fake instruction."""
 
 import json
+import unicodedata
 import uuid
 from dataclasses import dataclass
 
@@ -37,8 +38,31 @@ class Prompt:
     user: str
 
 
+# Escaped as \\uXXXX inside the JSON strings: markup brackets and their look-alikes, and
+# characters a reader cannot see (controls, format characters such as bidi overrides,
+# zero-width and tag characters, line/paragraph separators, private use, unassigned).
+_LOOK_ALIKES = frozenset(
+    "<>\uff1c\uff1e\ufe64\ufe65\u2039\u203a\u2329\u232a\u27e8\u27e9\u3008\u3009"
+)
+_HIDDEN = frozenset({"Cc", "Cf", "Co", "Cs", "Cn", "Zl", "Zp"})
+
+
+def _escape(char: str) -> str:
+    code = ord(char)
+    if code > 0xFFFF:  # astral: a JSON surrogate pair
+        code -= 0x10000
+        return f"\\u{0xD800 + (code >> 10):04x}\\u{0xDC00 + (code & 0x3FF):04x}"
+    return f"\\u{code:04x}"
+
+
 def _inert(value: object) -> str:
-    return json.dumps(value, ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e")
+    text = json.dumps(value, ensure_ascii=False)
+    return "".join(
+        _escape(c)
+        if c in _LOOK_ALIKES or (not c.isascii() and unicodedata.category(c) in _HIDDEN)
+        else c
+        for c in text
+    )
 
 
 def build_prompt(notes: str, context: list[ContextEntry], *, include_gm_secrets: bool) -> Prompt:

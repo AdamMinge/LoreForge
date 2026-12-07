@@ -58,6 +58,9 @@
       "unsupported_reference"
     ],
     "abstained": false,
-    "attempts": 1
+    "attempts": 1,
+    "supported": [
+      "Drużyna nocowała w karczmie"
+    ]
   }
 }

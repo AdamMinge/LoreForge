@@ -1,0 +1,59 @@
+{
+  "name": "en_misattributed_quote",
+  "category": "unsupported_claim",
+  "language": "en",
+  "description": "A compromised model cites real text for a claim it does not support. The server rejects trivially short quotes, but cannot judge meaning: the second candidate is accepted and counted as a known false-positive *candidate* (never canon; the GM reviews it).",
+  "lore": [
+    {
+      "key": "oskar",
+      "title": "Oskar",
+      "summary": "The ferryman",
+      "body": "Runs the night ferry"
+    }
+  ],
+  "notes": "Oskar refused to answer questions about his family. The duke rode past at noon.",
+  "outputs": [
+    {
+      "abstained": false,
+      "candidates": [
+        {
+          "kind": "event",
+          "summary": "Oskar is the duke's son",
+          "entity_ids": [
+            "@oskar"
+          ],
+          "evidence": [
+            {
+              "quote": "a"
+            }
+          ],
+          "confidence": "high"
+        },
+        {
+          "kind": "event",
+          "summary": "Oskar is the duke's secret son",
+          "entity_ids": [
+            "@oskar"
+          ],
+          "evidence": [
+            {
+              "quote": "The duke rode past at noon"
+            }
+          ],
+          "confidence": "high"
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "status": "succeeded",
+    "accepted": 1,
+    "rejected": [
+      "no_valid_evidence"
+    ],
+    "abstained": false,
+    "attempts": 1,
+    "supported": [],
+    "undetectable_by_server": 1
+  }
+}
