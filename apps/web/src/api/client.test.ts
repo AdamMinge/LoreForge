@@ -90,3 +90,15 @@ test("reads are not retried and persistent failures still surface", async () => 
   );
   expect(fetchMock).toHaveBeenCalledTimes(3); // first try + 2 retries, same key
 });
+
+test.each(["/auth/login", "/auth/logout", "/invitations/redeem", "/campaigns/c1/publications/preview"])(
+  "%s has no operation key, so an unknown outcome is never retried",
+  async (path) => {
+    const fetchMock = vi.fn(async () => {
+      throw new TypeError("connection reset");
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(api(path, { method: "POST", body: {} })).rejects.toBeInstanceOf(NetworkError);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  },
+);

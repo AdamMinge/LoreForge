@@ -107,7 +107,7 @@ def get_entry(
     query = select(LoreEntry).where(
         LoreEntry.id == entry_id, LoreEntry.campaign_id == access.campaign.id
     )
-    entry = db.scalars(query.with_for_update() if lock else query).one_or_none()
+    entry = db.scalars(query.with_for_update(key_share=True) if lock else query).one_or_none()
     if entry is None:
         raise NOT_FOUND
     return entry
@@ -188,6 +188,11 @@ def restore_entry(
     if entry.revision != expected_revision:
         raise revision_conflict()
     source = get_revision(db, access, entry_id, to_revision)
+    if all(getattr(entry, f) == getattr(source, f) for f in EDITABLE_FIELDS):
+        # Would bump the revision (and stale every publication) without changing anything.
+        raise ApiError(
+            422, "nothing_to_restore", "That revision has the same content as the current one."
+        )
     for field in EDITABLE_FIELDS:
         setattr(entry, field, getattr(source, field))
     entry.revision += 1
@@ -306,7 +311,7 @@ def apply_changeset(
             select(LoreEntry)
             .where(LoreEntry.id.in_(seen), LoreEntry.campaign_id == access.campaign.id)
             .order_by(LoreEntry.id)
-            .with_for_update()
+            .with_for_update(key_share=True)  # FOR NO KEY UPDATE: keys never change
         )
     }
     for index, (entry_id, expected, _) in enumerate(operations):

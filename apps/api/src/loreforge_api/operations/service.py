@@ -9,6 +9,7 @@ or proceeds (rolled back). A failed request rolls its claim back with everything
 import hashlib
 import json
 import uuid
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
 
@@ -21,13 +22,20 @@ from loreforge_api.errors import ApiError
 from loreforge_api.operations.models import Operation
 
 
-def request_digest(method: str, route: str, path_params: dict[str, Any], body: Any) -> bytes:
+def request_digest(
+    method: str,
+    route: str,
+    path_params: dict[str, Any],
+    body: Any,
+    query: Iterable[tuple[str, str]] = (),
+) -> bytes:
     """SHA-256 over a canonical JSON form of everything that defines the request."""
     canonical = json.dumps(
         {
             "method": method.upper(),
             "route": route,
             "path": {k: str(v) for k, v in path_params.items()},
+            "query": sorted(query),
             "body": body,
         },
         sort_keys=True,

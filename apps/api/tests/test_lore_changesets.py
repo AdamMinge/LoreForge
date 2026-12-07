@@ -176,6 +176,12 @@ def test_concurrent_overlapping_change_sets_do_not_deadlock(
         t.join(timeout=15)
     assert sorted(statuses) == [200, 409]
     assert state(db) == [("A", 2), ("B", 2)]
+    history = db.execute(
+        select(LoreEntryRevision.entry_id, LoreEntryRevision.revision, LoreEntryRevision.summary)
+    ).all()
+    assert sorted((str(e), r, s) for e, r, s in history) == sorted(
+        [(a, 1, ""), (a, 2, "x"), (b, 1, ""), (b, 2, "x")]
+    )  # exactly the winner's revisions; nothing from the loser
 
 
 def test_change_sets_are_gm_only(app: FastAPI, world: World) -> None:

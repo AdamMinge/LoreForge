@@ -28,8 +28,14 @@ def test_digest_is_canonical_and_covers_every_request_part() -> None:
         request_digest("POST", ROUTE, {"campaign_id": uuid.uuid4()}, {"a": 1, "b": [1, 2]}),
         request_digest("POST", ROUTE, {"campaign_id": cid}, {"a": 2, "b": [1, 2]}),
         request_digest("POST", ROUTE, {"campaign_id": cid}, {"a": 1, "b": [2, 1]}),
+        request_digest(
+            "POST", ROUTE, {"campaign_id": cid}, {"a": 1, "b": [1, 2]}, query=[("x", "1")]
+        ),
     ):
         assert other != base
+    one = request_digest("POST", ROUTE, {}, None, query=[("x", "1"), ("y", "2")])
+    assert one == request_digest("POST", ROUTE, {}, None, query=[("y", "2"), ("x", "1")])
+    assert one != request_digest("POST", ROUTE, {}, None, query=[("x", "2"), ("y", "2")])
 
 
 def test_operation_key_is_unique_per_actor_scope_and_id(db: Session, world: World) -> None:

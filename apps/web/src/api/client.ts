@@ -32,6 +32,13 @@ export class NetworkError extends Error {
   }
 }
 
+/**
+ * Changes without an operation key (mirrors the server's exemptions, ADR-0007): sign-in/out
+ * and invitation redemption have their own single-use semantics, and preview is a read.
+ * They are never retried automatically: a retry could not be recognised as the same action.
+ */
+const WITHOUT_OPERATION_KEY = /^\/(auth\/(login|logout)|invitations\/redeem)$|\/preview$/;
+
 /** Automatic retries of a change whose outcome is unknown; each reuses the same Operation-Id. */
 const CHANGE_RETRIES = 2;
 const RETRY_DELAY_MS = 150;
@@ -64,8 +71,9 @@ async function send(path: string, options: RequestOptions): Promise<Response> {
     body = JSON.stringify(options.body);
   }
   const change = method !== "GET";
-  if (change) {
-    if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
+  const idempotent = change && !WITHOUT_OPERATION_KEY.test(path);
+  if (change && csrfToken) headers["X-CSRF-Token"] = csrfToken;
+  if (idempotent) {
     // One key per user action: the server applies it at most once, so an uncertain attempt
     // (connection lost before the response) is safely retried with the same key.
     headers["Operation-Id"] = options.operationId ?? crypto.randomUUID();
@@ -81,7 +89,7 @@ async function send(path: string, options: RequestOptions): Promise<Response> {
     try {
       return await fetch(`/api/v1${path}`, init);
     } catch {
-      if (!change || attempt >= CHANGE_RETRIES) throw new NetworkError(change);
+      if (!idempotent || attempt >= CHANGE_RETRIES) throw new NetworkError(change);
       await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS * (attempt + 1)));
     }
   }

@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from loreforge_api.audit import AuditEvent
 from loreforge_api.operations.http import operation_key
-from tests.helpers import csrf, signed_in
+from tests.helpers import browser, csrf, signed_in
 from tests.world import World
 
 API = "/api/v1"
@@ -169,3 +169,127 @@ def test_mutation_without_operation_id_is_refused(
     r = MUTATIONS[name](gm, {**csrf(token), "Operation-Id": ""}, world, ids)
     assert r.status_code == 422
     assert r.json()["error"]["code"] == "operation_id_required"
+
+
+def _replays_once(app: FastAPI, db: Session, send: Callable[[uuid.UUID], Any]) -> Any:
+    key = uuid.uuid4()
+    first = send(key)
+    assert first.status_code in (200, 201), first.text
+    audits = _audit_count(db)
+    second = send(key)
+    assert (second.status_code, second.headers.get("Operation-Replayed")) == (
+        first.status_code,
+        "true",
+    )
+    assert second.json() == first.json()  # nothing changed in between
+    assert _audit_count(db) == audits
+    return second
+
+
+def test_reinstate_relation_and_restore_replay_once(
+    app: FastAPI, world: World, ids: Ids, db: Session
+) -> None:
+    gm, token = signed_in(app, "gm")
+    a = f"{API}/campaigns/{world.campaign_a}"
+
+    def h(key: uuid.UUID) -> dict[str, str]:
+        return {**csrf(token), "Operation-Id": str(key)}
+
+    gm.post(f"{a}/members/{world.membership_bob}/revoke", headers=h(uuid.uuid4()))
+    reinstated = _replays_once(
+        app, db, lambda k: gm.post(f"{a}/members/{world.membership_bob}/reinstate", headers=h(k))
+    )
+    assert reinstated.json()["status"] == "active"
+
+    other = gm.post(f"{a}/lore", json={"title": "F"}, headers=h(uuid.uuid4())).json()
+    relation = {"from_entry_id": ids.entry, "to_entry_id": other["id"], "label": "near"}
+    _replays_once(app, db, lambda k: gm.post(f"{a}/lore/relations", json=relation, headers=h(k)))
+
+    gm.patch(
+        f"{a}/lore/{ids.entry}",
+        json={"expected_revision": 1, "title": "E2"},
+        headers=h(uuid.uuid4()),
+    )
+    restore = {"expected_revision": 2, "to_revision": 1}
+    restored = _replays_once(
+        app, db, lambda k: gm.post(f"{a}/lore/{ids.entry}/restore", json=restore, headers=h(k))
+    )
+    assert (restored.json()["revision"], restored.json()["title"]) == (3, "E")
+
+
+def test_an_upload_key_cannot_be_reused_for_other_bytes_or_label(
+    app: FastAPI, world: World, db: Session
+) -> None:
+    gm, token = signed_in(app, "gm")
+    headers = {**csrf(token), "Operation-Id": str(uuid.uuid4()), "Content-Type": "image/png"}
+    path = f"{API}/campaigns/{world.campaign_a}/assets"
+    assert (
+        gm.post(path, params={"label": "Map"}, content=_png(), headers=headers).status_code == 201
+    )
+    other = io.BytesIO()
+    Image.new("RGB", (3, 3)).save(other, format="PNG")
+    for params, content in (({"label": "Map"}, other.getvalue()), ({"label": "Other"}, _png())):
+        r = gm.post(path, params=params, content=content, headers=headers)
+        assert (r.status_code, r.json()["error"]["code"]) == (409, "operation_id_reused")
+
+
+NIL = "00000000-0000-0000-0000-000000000000"
+
+
+@pytest.mark.parametrize(
+    "header",
+    [
+        NIL,
+        "{6f1c3a9e-5d4b-4c1a-9e2f-0a1b2c3d4e5f}",
+        "urn:uuid:6f1c3a9e-5d4b-4c1a-9e2f-0a1b2c3d4e5f",
+        "6f1c3a9e5d4b4c1a9e2f0a1b2c3d4e5f",
+        "+6f1c3a9e-5d4b-4c1a-9e2f-0a1b2c3d4e5f",
+        "6f1c3a9e-5d4b-4c1a-9e2f-0a1b2c3d4e5f0",
+        "6f1c3a9e_5d4b-4c1a-9e2f-0a1b2c3d4e5f",
+    ],
+)
+def test_only_canonical_non_nil_uuids_are_operation_ids(
+    app: FastAPI, world: World, header: str
+) -> None:
+    gm, token = signed_in(app, "gm")
+    r = gm.post(
+        f"{API}/campaigns/{world.campaign_a}/characters",
+        json={"name": "NPC"},
+        headers={**csrf(token), "Operation-Id": header},
+    )
+    assert (r.status_code, r.json()["error"]["code"]) == (422, "operation_id_required")
+    assert header not in r.text
+
+
+def test_canonical_uppercase_operation_id_is_accepted(app: FastAPI, world: World) -> None:
+    gm, token = signed_in(app, "gm")
+    r = gm.post(
+        f"{API}/campaigns/{world.campaign_a}/characters",
+        json={"name": "NPC"},
+        headers={**csrf(token), "Operation-Id": str(uuid.uuid4()).upper()},
+    )
+    assert r.status_code == 201
+
+
+def test_the_contract_documents_the_operation_id_header(app: FastAPI) -> None:
+    schema = app.openapi()
+    for path, methods in schema["paths"].items():
+        for method, operation in methods.items():
+            if method not in ("post", "put", "patch", "delete"):
+                continue
+            documented = any(
+                p.get("in") == "header" and p.get("name") == "Operation-Id"
+                for p in operation.get("parameters", [])
+            )
+            exempt = f"{path}" in EXEMPT or path.endswith("/preview")
+            assert documented != exempt, f"{method.upper()} {path}"
+
+
+def test_an_anonymous_upload_without_a_key_is_401_not_422(app: FastAPI, world: World) -> None:
+    r = browser(app).post(
+        f"{API}/campaigns/{world.campaign_a}/assets",
+        params={"label": "x"},
+        content=_png(),
+        headers={"Content-Type": "image/png", "Operation-Id": ""},
+    )
+    assert r.status_code == 401

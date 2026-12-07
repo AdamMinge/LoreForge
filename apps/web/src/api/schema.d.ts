@@ -1427,7 +1427,10 @@ export interface operations {
     create_campaign_api_v1_campaigns_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Required on every change: a fresh UUID per user action, reused only to retry that action. A replay answers with the current state and the header `Operation-Replayed: true`; a reused ID with a different request is 409 `operation_id_reused`; a missing or malformed ID is 422 `operation_id_required`. */
+                "Operation-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1524,7 +1527,10 @@ export interface operations {
             query: {
                 label: string;
             };
-            header?: never;
+            header?: {
+                /** @description Required on every change: a fresh UUID per user action, reused only to retry that action. A replay answers with the current state and the header `Operation-Replayed: true`; a reused ID with a different request is 409 `operation_id_reused`; a missing or malformed ID is 422 `operation_id_required`. */
+                "Operation-Id"?: string | null;
+            };
             path: {
                 campaign_id: string;
             };
@@ -1624,7 +1630,10 @@ export interface operations {
     create_character_api_v1_campaigns__campaign_id__characters_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Required on every change: a fresh UUID per user action, reused only to retry that action. A replay answers with the current state and the header `Operation-Replayed: true`; a reused ID with a different request is 409 `operation_id_reused`; a missing or malformed ID is 422 `operation_id_required`. */
+                "Operation-Id"?: string | null;
+            };
             path: {
                 campaign_id: string;
             };
@@ -1691,7 +1700,10 @@ export interface operations {
     assign_character_api_v1_campaigns__campaign_id__characters__character_id__assignments_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Required on every change: a fresh UUID per user action, reused only to retry that action. A replay answers with the current state and the header `Operation-Replayed: true`; a reused ID with a different request is 409 `operation_id_reused`; a missing or malformed ID is 422 `operation_id_required`. */
+                "Operation-Id"?: string | null;
+            };
             path: {
                 character_id: string;
                 campaign_id: string;
@@ -1925,7 +1937,10 @@ export interface operations {
     create_invitation_api_v1_campaigns__campaign_id__invitations_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Required on every change: a fresh UUID per user action, reused only to retry that action. A replay answers with the current state and the header `Operation-Replayed: true`; a reused ID with a different request is 409 `operation_id_reused`; a missing or malformed ID is 422 `operation_id_required`. */
+                "Operation-Id"?: string | null;
+            };
             path: {
                 campaign_id: string;
             };
@@ -1960,7 +1975,10 @@ export interface operations {
     revoke_invitation_api_v1_campaigns__campaign_id__invitations__invitation_id__revoke_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Required on every change: a fresh UUID per user action, reused only to retry that action. A replay answers with the current state and the header `Operation-Replayed: true`; a reused ID with a different request is 409 `operation_id_reused`; a missing or malformed ID is 422 `operation_id_required`. */
+                "Operation-Id"?: string | null;
+            };
             path: {
                 invitation_id: string;
                 campaign_id: string;
@@ -2023,7 +2041,10 @@ export interface operations {
     create_entry_api_v1_campaigns__campaign_id__lore_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Required on every change: a fresh UUID per user action, reused only to retry that action. A replay answers with the current state and the header `Operation-Replayed: true`; a reused ID with a different request is 409 `operation_id_reused`; a missing or malformed ID is 422 `operation_id_required`. */
+                "Operation-Id"?: string | null;
+            };
             path: {
                 campaign_id: string;
             };
@@ -2058,7 +2079,10 @@ export interface operations {
     apply_changeset_api_v1_campaigns__campaign_id__lore_changesets_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Required on every change: a fresh UUID per user action, reused only to retry that action. A replay answers with the current state and the header `Operation-Replayed: true`; a reused ID with a different request is 409 `operation_id_reused`; a missing or malformed ID is 422 `operation_id_required`. */
+                "Operation-Id"?: string | null;
+            };
             path: {
                 campaign_id: string;
             };
@@ -2124,7 +2148,10 @@ export interface operations {
     create_relation_api_v1_campaigns__campaign_id__lore_relations_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Required on every change: a fresh UUID per user action, reused only to retry that action. A replay answers with the current state and the header `Operation-Replayed: true`; a reused ID with a different request is 409 `operation_id_reused`; a missing or malformed ID is 422 `operation_id_required`. */
+                "Operation-Id"?: string | null;
+            };
             path: {
                 campaign_id: string;
             };
@@ -2191,7 +2218,10 @@ export interface operations {
     update_entry_api_v1_campaigns__campaign_id__lore__entry_id__patch: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Required on every change: a fresh UUID per user action, reused only to retry that action. A replay answers with the current state and the header `Operation-Replayed: true`; a reused ID with a different request is 409 `operation_id_reused`; a missing or malformed ID is 422 `operation_id_required`. */
+                "Operation-Id"?: string | null;
+            };
             path: {
                 entry_id: string;
                 campaign_id: string;
@@ -2227,7 +2257,10 @@ export interface operations {
     restore_entry_api_v1_campaigns__campaign_id__lore__entry_id__restore_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Required on every change: a fresh UUID per user action, reused only to retry that action. A replay answers with the current state and the header `Operation-Replayed: true`; a reused ID with a different request is 409 `operation_id_reused`; a missing or malformed ID is 422 `operation_id_required`. */
+                "Operation-Id"?: string | null;
+            };
             path: {
                 entry_id: string;
                 campaign_id: string;
@@ -2359,7 +2392,10 @@ export interface operations {
     reinstate_member_api_v1_campaigns__campaign_id__members__membership_id__reinstate_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Required on every change: a fresh UUID per user action, reused only to retry that action. A replay answers with the current state and the header `Operation-Replayed: true`; a reused ID with a different request is 409 `operation_id_reused`; a missing or malformed ID is 422 `operation_id_required`. */
+                "Operation-Id"?: string | null;
+            };
             path: {
                 membership_id: string;
                 campaign_id: string;
@@ -2391,7 +2427,10 @@ export interface operations {
     revoke_member_api_v1_campaigns__campaign_id__members__membership_id__revoke_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Required on every change: a fresh UUID per user action, reused only to retry that action. A replay answers with the current state and the header `Operation-Replayed: true`; a reused ID with a different request is 409 `operation_id_reused`; a missing or malformed ID is 422 `operation_id_required`. */
+                "Operation-Id"?: string | null;
+            };
             path: {
                 membership_id: string;
                 campaign_id: string;
@@ -2454,7 +2493,10 @@ export interface operations {
     publish_api_v1_campaigns__campaign_id__publications_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Required on every change: a fresh UUID per user action, reused only to retry that action. A replay answers with the current state and the header `Operation-Replayed: true`; a reused ID with a different request is 409 `operation_id_reused`; a missing or malformed ID is 422 `operation_id_required`. */
+                "Operation-Id"?: string | null;
+            };
             path: {
                 campaign_id: string;
             };
@@ -2556,7 +2598,10 @@ export interface operations {
     change_audience_api_v1_campaigns__campaign_id__publications__publication_id__audience_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Required on every change: a fresh UUID per user action, reused only to retry that action. A replay answers with the current state and the header `Operation-Replayed: true`; a reused ID with a different request is 409 `operation_id_reused`; a missing or malformed ID is 422 `operation_id_required`. */
+                "Operation-Id"?: string | null;
+            };
             path: {
                 publication_id: string;
                 campaign_id: string;
@@ -2592,7 +2637,10 @@ export interface operations {
     republish_api_v1_campaigns__campaign_id__publications__publication_id__republish_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Required on every change: a fresh UUID per user action, reused only to retry that action. A replay answers with the current state and the header `Operation-Replayed: true`; a reused ID with a different request is 409 `operation_id_reused`; a missing or malformed ID is 422 `operation_id_required`. */
+                "Operation-Id"?: string | null;
+            };
             path: {
                 publication_id: string;
                 campaign_id: string;
@@ -2628,7 +2676,10 @@ export interface operations {
     unpublish_api_v1_campaigns__campaign_id__publications__publication_id__unpublish_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Required on every change: a fresh UUID per user action, reused only to retry that action. A replay answers with the current state and the header `Operation-Replayed: true`; a reused ID with a different request is 409 `operation_id_reused`; a missing or malformed ID is 422 `operation_id_required`. */
+                "Operation-Id"?: string | null;
+            };
             path: {
                 publication_id: string;
                 campaign_id: string;

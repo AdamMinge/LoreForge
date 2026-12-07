@@ -95,10 +95,10 @@ async def _read_capped(request: Request, limit: int) -> bytes:
 async def upload_asset(
     request: Request,
     response: Response,
-    key: OperationKey,
     access: Access,
     actor: CurrentActor,
     db: DbSession,
+    key: OperationKey,  # after the session checks: anonymous callers get 401, not 422
     label: Annotated[str, Query(min_length=1, max_length=200)],
 ) -> GmAssetView:
     """Raw image body (PNG, JPEG or WebP; the declared Content-Type is not trusted)."""

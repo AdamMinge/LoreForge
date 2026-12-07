@@ -24,7 +24,7 @@
 | Topic | Default |
 |---|---|
 | Transport | `Operation-Id: <UUID>` request header on every state-changing **campaign** route. A missing or invalid value returns 422 `operation_id_required`. Login, logout and invitation redemption keep their own single-use semantics and are exempt (documented). |
-| Key scope | Unique `(actor_account_id, scope, operation_id)`, where `scope` is `campaign:<id>` or `workspace` (campaign creation). Another actor reusing the same UUID is a different key. |
+| Key scope | Unique `(actor_account_id, scope, operation_id)`, where `scope` is `campaign:<id>` or `account:<id>` (campaign creation; corrected after review). Another actor reusing the same UUID is a different key. |
 | Digest | SHA-256 over canonical JSON `{method, route template, path params, query, body}`. For raw uploads it covers the SHA-256 of the body bytes. The same key with a different digest returns 409 `operation_id_reused` with a fixed message. |
 | Stored outcome | Operation row: `status` (`committed`), `result_type`, `result_id`, `http_status`, `created_at`. **No response body is stored.** |
 | Replay | Same key and same digest: re-run authorization for the current actor and scope (a revoked actor gets the normal 404 or 403), then re-load the target and render the current authorized DTO with the original status code and the header `Operation-Replayed: true`. Exactly one effect: no new audit row and no revision bump. |
@@ -47,4 +47,4 @@
   - a replay by a revoked actor is denied
 - [x] **T3 Atomic change set:** REL-03: a stale or foreign entry in operation k rolls back all operations; the error names the index only; a concurrent change-set race leaves consistent history.
 - [x] **T4 Retrofit + client:** the `Operation-Id` requirement on all campaign mutations, with a route-inventory test (every unsafe campaign route requires the header, mutation-checked); web client header generation and retry reuse (Vitest); e2e is updated as needed; contracts are regenerated.
-- [ ] **T5 Review + evidence:** ADR-0007 (operation and history contract), an independent review, `evidence/P0-04.md`, and progress updates.
+- [x] **T5 Review + evidence:** ADR-0007 (operation and history contract), an independent review, `evidence/P0-04.md`, and progress updates.

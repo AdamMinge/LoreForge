@@ -79,6 +79,10 @@ def test_duplicate_create_has_exactly_one_effect(app: FastAPI, world: World, db:
     assert count(db, LoreEntryRevision) == 1
     assert count(db, Operation) == 1
     assert count(db, AuditEvent, AuditEvent.action == "lore_entry.created") == 1
+    revision = db.scalars(select(LoreEntryRevision)).one()
+    operation = db.scalars(select(Operation)).one()
+    assert (revision.operation_id, revision.actor_account_id) == (operation.id, world.gm)
+    assert operation.operation_id == key
 
 
 def test_replay_works_after_a_server_restart(
@@ -256,6 +260,11 @@ def test_restore_checks_the_expected_revision_and_target(app: FastAPI, world: Wo
         path, json={"expected_revision": 2, "to_revision": 7}, headers=op(uuid.uuid4(), token)
     )
     assert missing.status_code == 404
+    current = gm.post(
+        path, json={"expected_revision": 2, "to_revision": 2}, headers=op(uuid.uuid4(), token)
+    )
+    assert (current.status_code, current.json()["error"]["code"]) == (422, "nothing_to_restore")
+    assert gm.get(lore_path(world, entry["id"])).json()["revision"] == 2  # no new revision
 
 
 def test_history_is_gm_only(app: FastAPI, world: World) -> None:

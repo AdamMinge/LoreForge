@@ -1,10 +1,11 @@
 """FastAPI glue for idempotent operations: the Operation-Id header, digests and replays."""
 
+import re
 import uuid
 from collections.abc import Callable
 from typing import Annotated
 
-from fastapi import Depends, Request, Response
+from fastapi import Depends, Header, Request, Response
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -17,16 +18,34 @@ OPERATION_HEADER = "Operation-Id"
 REPLAYED_HEADER = "Operation-Replayed"
 
 
-def operation_key(request: Request) -> uuid.UUID:
-    raw = request.headers.get(OPERATION_HEADER, "")
-    try:
-        return uuid.UUID(raw)
-    except ValueError:
+_CANONICAL_UUID = re.compile(
+    r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.IGNORECASE | re.ASCII
+)
+
+
+def operation_key(
+    operation_id: Annotated[
+        str | None,
+        Header(
+            alias=OPERATION_HEADER,
+            description=(
+                "Required on every change: a fresh UUID per user action, reused only to "
+                "retry that action. A replay answers with the current state and the "
+                "header `Operation-Replayed: true`; a reused ID with a different request "
+                "is 409 `operation_id_reused`; a missing or malformed ID is 422 "
+                "`operation_id_required`."
+            ),
+        ),
+    ] = None,
+) -> uuid.UUID:
+    raw = operation_id or ""
+    if _CANONICAL_UUID.fullmatch(raw) is None or uuid.UUID(raw).int == 0:
         raise ApiError(
             422,
             "operation_id_required",
             "Send a UUID Operation-Id header with every change (reuse it only to retry).",
-        ) from None
+        )
+    return uuid.UUID(raw)
 
 
 OperationKey = Annotated[uuid.UUID, Depends(operation_key)]
@@ -36,7 +55,13 @@ def digest_of(request: Request, body: BaseModel | None) -> bytes:
     route = request.scope.get("route")
     template = getattr(route, "path_format", request.url.path)
     payload = body.model_dump(mode="json") if body is not None else None
-    return request_digest(request.method, template, dict(request.path_params), payload)
+    return request_digest(
+        request.method,
+        template,
+        dict(request.path_params),
+        payload,
+        request.query_params.multi_items(),
+    )
 
 
 def campaign_scope(access: CampaignAccess) -> str:
