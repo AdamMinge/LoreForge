@@ -1,0 +1,72 @@
+# Loreforge reverse proxy (ADR-0002). The only service with published ports.
+#   /api/*   -> the API (internal network only)
+#   anything -> the static web build, same origin (SPA fallback to index.html)
+{
+	# Listen ports inside the container; compose maps the same numbers on the host so
+	# redirects and certificates use the address players actually type.
+	http_port {$LOREFORGE_HTTP_PORT:80}
+	https_port {$LOREFORGE_HTTPS_PORT:443}
+	# No admin API: configuration changes need a container restart.
+	admin off
+	servers {
+		timeouts {
+			read_header 10s
+			read_body 60s
+			write 120s
+			idle 2m
+		}
+		# No trusted_proxies: any X-Forwarded-* or Forwarded header a client sends is
+		# replaced with what Caddy itself saw.
+	}
+}
+
+# Plain HTTP only redirects, to the HTTPS port players actually use (Caddy's automatic
+# redirect would drop a non-standard port).
+http://{$LOREFORGE_SITE_ADDRESS} {
+	redir https://{host}:{$LOREFORGE_HTTPS_PORT:443}{uri} 308
+}
+
+https://{$LOREFORGE_SITE_ADDRESS} {
+	# Option A (default, open decision #1): Caddy's internal CA. Players trust its
+	# root once. For option B (public DNS with ACME) remove this line.
+	tls internal
+
+	# No access log here: the API logs every request by route template only. Caddy's own
+	# error logs redact Cookie and Authorization headers by default.
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Content-Security-Policy "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+		-Server
+	}
+
+	# Uploads are capped at 10 MiB by the API; anything larger never reaches it.
+	request_body {
+		max_size 12MB
+	}
+
+	# Operator-only endpoints stay internal (ADR-0002 item 5).
+	@internal path /api/v1/ready /api/v1/docs /api/v1/docs/* /api/v1/openapi.json
+	handle @internal {
+		respond 404
+	}
+
+	handle /api/* {
+		reverse_proxy api:8000 {
+			transport http {
+				dial_timeout 5s
+				response_header_timeout 60s
+			}
+		}
+	}
+
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}

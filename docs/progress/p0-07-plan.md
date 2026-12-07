@@ -50,7 +50,7 @@
   - The access-log middleware: route template, never the query string or cookie.
   - The per-account read rate limit with `Retry-After`.
   - Tests: log lines for a request carrying a token in the query, a cookie and a password body; 429 after the limit; the limit is keyed by account, not by a forged `X-Forwarded-For`.
-- [ ] **T3 Production stack and HTTPS (ADR-0002):**
+- [x] **T3 Production stack and HTTPS (ADR-0002):**
   - The static web build stage, `infra/Caddyfile`, `infra/compose.prod.yaml` and `infra/.env.prod.example`.
   - `scripts/prod-smoke.sh`, on a disposable project, checks:
     - the certificate chain verifies against the Caddy root;

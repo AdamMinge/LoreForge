@@ -1,0 +1,135 @@
+# Production-shaped stack (ADR-0002): HTTPS reverse proxy -> API -> PostgreSQL, plus
+# the AI job worker. Only the proxy publishes ports. Usage (from repo root):
+#   cp infra/.env.prod.example infra/.env.prod   # then fill in every value
+#   docker compose -f infra/compose.prod.yaml --env-file infra/.env.prod up -d --build
+# Player devices must trust the proxy's CA root once (option A); see docs/runbooks.
+name: loreforge-prod
+
+x-hardening: &hardening
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+
+x-api-env: &api-env
+  LOREFORGE_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:?}:${POSTGRES_PASSWORD:?}@db:5432/${POSTGRES_DB:?}
+  LOREFORGE_ENVIRONMENT: production
+  LOREFORGE_ALLOWED_ORIGINS: '["${LOREFORGE_PUBLIC_ORIGIN:?e.g. https://loreforge.lan}"]'
+  LOREFORGE_COOKIE_SECURE: "true"
+  LOREFORGE_AI_PROVIDER: ${LOREFORGE_AI_PROVIDER:-none}
+
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: ${POSTGRES_DB:?}
+    volumes:
+      - db-data:/var/lib/postgresql
+    networks: [backend]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  migrate:
+    <<: *hardening
+    image: loreforge/api:prod
+    build: ../apps/api
+    command: ["alembic", "-c", "alembic.ini", "upgrade", "head"]
+    environment: *api-env
+    networks: [backend]
+    read_only: true
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    <<: *hardening
+    image: loreforge/api:prod
+    command:
+      - uvicorn
+      - loreforge_api.main:create_app
+      - --factory
+      - --host=0.0.0.0
+      - --port=8000
+      - --no-access-log
+      # Trust X-Forwarded-For only from the proxy's fixed address on the edge network.
+      - --proxy-headers
+      - --forwarded-allow-ips=${LOREFORGE_PROXY_IP:?}
+    environment: *api-env
+    volumes:
+      # Private uploaded assets (never served statically); back up with the database (P0-08).
+      - asset-data:/var/lib/loreforge/assets
+    read_only: true
+    tmpfs: [/tmp]
+    networks: [backend, edge]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/ready', timeout=3)"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  worker:
+    <<: *hardening
+    image: loreforge/api:prod
+    command: ["python", "-m", "loreforge_api.ai.worker"]
+    environment: *api-env
+    read_only: true
+    tmpfs: [/tmp]
+    # backend is internal (no route out). A real AI provider will need an egress network.
+    networks: [backend]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  proxy:
+    <<: *hardening
+    cap_add: [NET_BIND_SERVICE]
+    build:
+      context: ../apps/web
+      target: proxy
+    image: loreforge/proxy:prod
+    environment:
+      LOREFORGE_SITE_ADDRESS: ${LOREFORGE_SITE_ADDRESS:?e.g. loreforge.lan}
+      LOREFORGE_HTTPS_PORT: ${LOREFORGE_HTTPS_PORT:-443}
+      LOREFORGE_HTTP_PORT: ${LOREFORGE_HTTP_PORT:-80}
+    volumes:
+      - ./proxy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data  # the internal CA root lives here: keep and back it up
+      - caddy-config:/config
+    ports:
+      - "${LOREFORGE_BIND_ADDRESS:-127.0.0.1}:${LOREFORGE_HTTPS_PORT:-443}:${LOREFORGE_HTTPS_PORT:-443}"
+      - "${LOREFORGE_BIND_ADDRESS:-127.0.0.1}:${LOREFORGE_HTTP_PORT:-80}:${LOREFORGE_HTTP_PORT:-80}"
+    networks:
+      edge:
+        ipv4_address: ${LOREFORGE_PROXY_IP:?}
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+networks:
+  backend:
+    internal: true
+  edge:
+    ipam:
+      config:
+        - subnet: ${LOREFORGE_EDGE_SUBNET:?e.g. 172.31.250.0/28}
+          # Automatic addresses (the API) come from the upper half, so the proxy's fixed
+          # address in the lower half is never handed to another container.
+          ip_range: ${LOREFORGE_EDGE_DYNAMIC_RANGE:?e.g. 172.31.250.8/29}
+
+volumes:
+  db-data:
+  asset-data:
+  caddy-data:
+  caddy-config:
