@@ -32,6 +32,7 @@ def parse_error(text: str) -> MechanicsError:
         ("100d100+1000", DiceSpec(100, 100, 1000)),
         ("3d4-1000", DiceSpec(3, 4, -1000)),
         ("1d2", DiceSpec(1, 2, 0)),
+        (" 2d6 + 3 ", DiceSpec(2, 6, 3)),
     ],
 )
 def test_valid_expressions_parse(text: str, spec: DiceSpec) -> None:
@@ -58,6 +59,11 @@ def test_valid_expressions_parse(text: str, spec: DiceSpec) -> None:
         "\u22121d6",  # unicode minus sign
         "1d20+",
         "1d2O",
+        "1 0d6",  # whitespace inside a number is not ignored (review #6)
+        "1d2 0",
+        "\u0661d6",  # Arabic-Indic digit one (review #11: needs re.ASCII)
+        "1d\u0662\u0660",
+        "\uff11d6",  # fullwidth digit one
     ],
 )
 def test_invalid_expressions_are_refused_with_a_fixed_message(text: str) -> None:

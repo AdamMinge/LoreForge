@@ -1426,10 +1426,15 @@
           "rules_version": {
             "title": "Rules Version",
             "type": "string"
+          },
+          "sequence": {
+            "title": "Sequence",
+            "type": "integer"
           }
         },
         "required": [
           "id",
+          "sequence",
           "kind",
           "participant_id",
           "actor_account_id",
@@ -2098,6 +2103,10 @@
             "title": "Actor Account Id",
             "type": "string"
           },
+          "actor_display_name": {
+            "title": "Actor Display Name",
+            "type": "string"
+          },
           "character_id": {
             "anyOf": [
               {
@@ -2109,6 +2118,17 @@
               }
             ],
             "title": "Character Id"
+          },
+          "character_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Character Name"
           },
           "created_at": {
             "format": "date-time",
@@ -2167,7 +2187,9 @@
           "modifier",
           "total",
           "character_id",
+          "character_name",
           "actor_account_id",
+          "actor_display_name",
           "rules_version",
           "created_at"
         ],

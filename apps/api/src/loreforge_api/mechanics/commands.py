@@ -7,7 +7,7 @@ can never send a resulting HP, order, round or roll.
 import uuid
 from typing import Annotated, Literal
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, StrictInt, StringConstraints, field_validator, model_validator
 
 from loreforge_api.mechanics.rules.hp import MAX_AMOUNT, MAX_HP
 from loreforge_api.schemas import StrictRequest
@@ -16,14 +16,16 @@ MAX_MODIFIER = 30
 MAX_INITIATIVE = 100
 MAX_TIE_BREAK = 100
 
-Amount = Annotated[int, Field(ge=1, le=MAX_AMOUNT)]
+# JSON integers only: true, "3" and 2.0 are refused rather than coerced.
+Amount = Annotated[StrictInt, Field(ge=1, le=MAX_AMOUNT)]
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 
 
 class ParticipantSpec(StrictRequest):
-    name: str = Field(min_length=1, max_length=200)
-    hp_max: int = Field(ge=1, le=MAX_HP)
-    hp_current: int | None = Field(default=None, ge=0, le=MAX_HP)  # default: full
-    initiative_modifier: int = Field(default=0, ge=-MAX_MODIFIER, le=MAX_MODIFIER)
+    name: Name
+    hp_max: StrictInt = Field(ge=1, le=MAX_HP)
+    hp_current: StrictInt | None = Field(default=None, ge=0, le=MAX_HP)  # default: full
+    initiative_modifier: StrictInt = Field(default=0, ge=-MAX_MODIFIER, le=MAX_MODIFIER)
     character_id: uuid.UUID | None = None
 
     @model_validator(mode="after")
@@ -34,7 +36,7 @@ class ParticipantSpec(StrictRequest):
 
 
 class CreateEncounterRequest(StrictRequest):
-    name: str = Field(min_length=1, max_length=200)
+    name: Name
     participants: list[ParticipantSpec] = Field(min_length=1, max_length=50)
 
 
@@ -43,13 +45,13 @@ class SetInitiative(StrictRequest):
 
     type: Literal["set_initiative"]
     participant_id: uuid.UUID
-    value: int | None = Field(default=None, ge=-MAX_INITIATIVE, le=MAX_INITIATIVE)
+    value: StrictInt | None = Field(default=None, ge=-MAX_INITIATIVE, le=MAX_INITIATIVE)
 
 
 class SetTieBreak(StrictRequest):
     type: Literal["set_tie_break"]
     participant_id: uuid.UUID
-    value: int = Field(ge=-MAX_TIE_BREAK, le=MAX_TIE_BREAK)
+    value: StrictInt = Field(ge=-MAX_TIE_BREAK, le=MAX_TIE_BREAK)
 
 
 class Start(StrictRequest):
@@ -87,9 +89,9 @@ class OverrideHp(StrictRequest):
 
     type: Literal["override_hp"]
     participant_id: uuid.UUID
-    hp_current: int | None = Field(default=None, ge=0, le=MAX_HP)
-    hp_max: int | None = Field(default=None, ge=1, le=MAX_HP)
-    hp_temp: int | None = Field(default=None, ge=0, le=MAX_HP)
+    hp_current: StrictInt | None = Field(default=None, ge=0, le=MAX_HP)
+    hp_max: StrictInt | None = Field(default=None, ge=1, le=MAX_HP)
+    hp_temp: StrictInt | None = Field(default=None, ge=0, le=MAX_HP)
     reason: str = Field(min_length=1, max_length=500)
 
     @field_validator("reason")
@@ -113,5 +115,5 @@ Command = Annotated[
 
 
 class CommandRequest(StrictRequest):
-    expected_revision: int = Field(ge=1)
+    expected_revision: StrictInt = Field(ge=1)
     command: Command

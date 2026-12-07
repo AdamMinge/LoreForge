@@ -12,7 +12,10 @@ MAX_LENGTH = 32
 MAX_DICE = 100
 MAX_MODIFIER = 1000
 DIE_SIZES = frozenset({2, 3, 4, 6, 8, 10, 12, 20, 100})
-_GRAMMAR = re.compile(r"(\d{0,3})d(\d{1,4})(?:([+-])(\d{1,4}))?", re.IGNORECASE | re.ASCII)
+# Whitespace only at the ends and around the sign: "1 0d6" is a typo, not 10d6.
+_GRAMMAR = re.compile(
+    r"\s*(\d{0,3})d(\d{1,4})\s*(?:([+-])\s*(\d{1,4}))?\s*", re.IGNORECASE | re.ASCII
+)
 
 
 @dataclass(frozen=True)
@@ -45,7 +48,7 @@ def invalid_expression() -> MechanicsError:
 def parse(text: str) -> DiceSpec:
     if len(text) > MAX_LENGTH:
         raise invalid_expression()
-    match = _GRAMMAR.fullmatch(re.sub(r"[ \t]", "", text))
+    match = _GRAMMAR.fullmatch(text)
     if match is None:
         raise invalid_expression()
     count = int(match[1]) if match[1] else 1

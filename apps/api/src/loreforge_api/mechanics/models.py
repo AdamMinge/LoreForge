@@ -90,6 +90,7 @@ class EncounterParticipant(Base):
             name="hit_points",
         ),
         Index("ix_encounter_participant_encounter_id", "encounter_id"),
+        UniqueConstraint("encounter_id", "id"),  # target of event participant references
     )
 
     id: Mapped[uuid.UUID] = id_column()
@@ -113,12 +114,18 @@ class MechanicalEvent(Base):
         ForeignKeyConstraint(
             ["campaign_id", "encounter_id"], ["encounter.campaign_id", "encounter.id"]
         ),
+        ForeignKeyConstraint(
+            ["encounter_id", "participant_id"],
+            ["encounter_participant.encounter_id", "encounter_participant.id"],
+        ),
+        UniqueConstraint("encounter_id", "sequence"),  # one event per state change
         Index("ix_mechanical_event_encounter_id", "encounter_id"),
     )
 
     id: Mapped[uuid.UUID] = id_column()
     campaign_id: Mapped[uuid.UUID] = mapped_column()
     encounter_id: Mapped[uuid.UUID] = mapped_column()
+    sequence: Mapped[int] = mapped_column()  # the encounter revision this event produced
     participant_id: Mapped[uuid.UUID | None] = mapped_column()
     kind: Mapped[str] = mapped_column(String(32))
     actor_account_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("account.id"))

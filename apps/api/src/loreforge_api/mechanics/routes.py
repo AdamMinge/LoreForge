@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Any, Literal
 
 from fastapi import APIRouter, Request, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictInt
 
 from loreforge_api.campaigns.routes import Access
 from loreforge_api.errors import ApiError
@@ -30,7 +30,7 @@ class RollRequest(StrictRequest):
 class ManualRollRequest(StrictRequest):
     """A physical roll the member reports. Stored and shown as a report, never a server roll."""
 
-    declared_total: int = Field(ge=-service.MAX_DECLARED, le=service.MAX_DECLARED)
+    declared_total: StrictInt = Field(ge=-service.MAX_DECLARED, le=service.MAX_DECLARED)
     expression: str | None = Field(default=None, min_length=1, max_length=32)
     character_id: uuid.UUID | None = None
 
@@ -43,12 +43,19 @@ class RollView(BaseModel):
     modifier: int
     total: int
     character_id: uuid.UUID | None
+    character_name: str | None
     actor_account_id: uuid.UUID
+    actor_display_name: str
     rules_version: str
     created_at: datetime
 
 
-def _view(record: DiceRoll) -> RollView:
+def _views(db: DbSession, records: list[DiceRoll]) -> list[RollView]:
+    names = service.names_for(db, records)
+    return [_view(r, names) for r in records]
+
+
+def _view(record: DiceRoll, names: service.Names) -> RollView:
     return RollView(
         id=record.id,
         kind="server" if record.kind == "server" else "manual",
@@ -57,7 +64,9 @@ def _view(record: DiceRoll) -> RollView:
         modifier=record.modifier,
         total=record.total,
         character_id=record.character_id,
+        character_name=names.characters.get(record.character_id) if record.character_id else None,
         actor_account_id=record.actor_account_id,
+        actor_display_name=names.accounts.get(record.actor_account_id, "unknown"),
         rules_version=record.rules_version,
         created_at=record.created_at,
     )
@@ -82,7 +91,7 @@ def _record(
         if roll_id is None:  # pragma: no cover - always recorded
             raise ApiError(500, "internal_error", "The operation has no recorded result.")
         # A replay re-reads the stored dice; it never rolls again.
-        return _view(service.get_roll(db, access, actor.account_id, roll_id))
+        return _views(db, [service.get_roll(db, access, actor.account_id, roll_id)])[0]
 
     return run_operation(
         db,
@@ -161,7 +170,7 @@ def report_roll(
 
 @router.get("/campaigns/{campaign_id}/rolls")
 def list_rolls(access: Access, actor: CurrentActor, db: DbSession) -> list[RollView]:
-    return [_view(r) for r in service.list_rolls(db, access, actor.account_id)]
+    return _views(db, service.list_rolls(db, access, actor.account_id))
 
 
 # --- encounters (GM only) ---------------------------------------------------------------------
@@ -193,6 +202,7 @@ class EncounterView(BaseModel):
 
 class MechanicalEventView(BaseModel):
     id: uuid.UUID
+    sequence: int  # the encounter revision this event produced; the log's order
     kind: str
     participant_id: uuid.UUID | None
     actor_account_id: uuid.UUID
@@ -242,6 +252,7 @@ def _encounter_view(db: DbSession, encounter: Encounter) -> EncounterView:
 def _event_view(event: MechanicalEvent) -> MechanicalEventView:
     return MechanicalEventView(
         id=event.id,
+        sequence=event.sequence,
         kind=event.kind,
         participant_id=event.participant_id,
         actor_account_id=event.actor_account_id,

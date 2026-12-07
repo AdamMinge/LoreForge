@@ -34,7 +34,6 @@ class CampaignAction(StrEnum):
     MANAGE_ASSETS = "assets.manage"  # upload/list/fetch raw (GM-private) assets
     VIEW_PUBLISHED = "publications.view"  # player: only publications addressed to them
     ROLL_DICE = "rolls.create"  # server roll or manual report; player: own/assigned only
-    VIEW_ALL_ROLLS = "rolls.view_all"  # GM: every roll; a player lists only their own
     MANAGE_ENCOUNTERS = "encounters.manage"  # create, read, every combat command (GM only)
 
 

@@ -1375,6 +1375,8 @@ export interface components {
             recorded_at: string;
             /** Rules Version */
             rules_version: string;
+            /** Sequence */
+            sequence: number;
         };
         /** MemberView */
         MemberView: {
@@ -1641,8 +1643,12 @@ export interface components {
              * Format: uuid
              */
             actor_account_id: string;
+            /** Actor Display Name */
+            actor_display_name: string;
             /** Character Id */
             character_id: string | null;
+            /** Character Name */
+            character_name: string | null;
             /**
              * Created At
              * Format: date-time

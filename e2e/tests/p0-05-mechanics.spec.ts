@@ -36,16 +36,16 @@ test("P0-05: server dice, labelled reports, GM-only encounters", async ({ browse
   expect(roll.dice).toHaveLength(3);
   expect(roll.total).toBe(roll.dice.reduce((a, b) => a + b, 0) + 2);
 
-  await dice.getByLabel("Dice expression").fill("1d20");
+  await dice.getByLabel("Dice rolled (optional)").fill("1d20");
   await dice.getByLabel("Physical result").fill("17");
   await dice.getByRole("button", { name: "Report physical roll" }).click();
-  await expect(history.getByText("1d20 = 17 (reported physical roll)")).toBeVisible();
+  await expect(history.getByText("Cleo: 1d20 = 17 (reported physical roll)")).toBeVisible();
 
   // The GM sees both, with the same labels.
   await gm.page.reload();
   const gmHistory = gm.page.getByRole("region", { name: "Dice" }).getByRole("list", { name: "Roll history" });
-  await expect(gmHistory.getByText(/3d6\+2 = \d+ \(rolled by the server/)).toBeVisible();
-  await expect(gmHistory.getByText("1d20 = 17 (reported physical roll)")).toBeVisible();
+  await expect(gmHistory.getByText(/Cleo: 3d6\+2 = \d+ \(rolled by the server/)).toBeVisible();
+  await expect(gmHistory.getByText("Cleo: 1d20 = 17 (reported physical roll)")).toBeVisible();
 
   // Encounters: GM only, version-checked.
   const encounter = await pagePost(gm.page, `/campaigns/${campaign}/encounters`, {

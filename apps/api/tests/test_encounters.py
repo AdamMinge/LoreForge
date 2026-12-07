@@ -8,7 +8,7 @@ import httpx2
 import pytest
 from fastapi import FastAPI
 from sqlalchemy import Engine, func, select, text
-from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session
 
 from loreforge_api.campaigns.policy import resolve_campaign_access
@@ -264,6 +264,7 @@ def test_concurrent_commands_have_exactly_one_winner(app: FastAPI, world: World)
         t.start()
     for t in threads:
         t.join(timeout=10)
+        assert not t.is_alive(), "a command hung"
     assert sorted(statuses) == [200, 409]
     gm, _ = signed_in(app, "gm")
     assert gm.get(f"{base(world)}/{enc['id']}").json()["participants"][0]["hp_current"] == 17
@@ -291,7 +292,15 @@ def test_players_and_outsiders_cannot_run_or_read_encounters(
     enc = create(app, world, p("Orc"))
     before = events(db)
     orc = pid(enc, "Orc")
-    for name, expected in (("alice", 403), ("oscar", 404), ("carol", 404)):
+    gm, token = signed_in(app, "gm")
+    revoke = gm.post(
+        f"{API}/campaigns/{world.campaign_a}/members/{world.membership_bob}/revoke",
+        headers={**csrf(token), "Operation-Id": str(uuid.uuid4())},
+    )
+    assert revoke.status_code == 200
+    before = events(db)
+    app.state.dice = NoDice()
+    for name, expected in (("alice", 403), ("oscar", 404), ("carol", 404), ("bob", 404)):
         assert (
             send(app, base(world), {"name": "x", "participants": [p("A")]}, name).status_code
             == expected
@@ -299,6 +308,9 @@ def test_players_and_outsiders_cannot_run_or_read_encounters(
         for cmd in (
             {"type": "damage", "participant_id": orc, "amount": 5},
             {"type": "heal", "participant_id": orc, "amount": 5},
+            {"type": "temp_hp", "participant_id": orc, "amount": 5},
+            {"type": "set_initiative", "participant_id": orc},
+            {"type": "set_tie_break", "participant_id": orc, "value": 1},
             {"type": "start"},
             {"type": "next_turn"},
             {"type": "override_hp", "participant_id": orc, "hp_current": 1, "reason": "x"},
@@ -366,3 +378,148 @@ def test_a_second_command_waits_for_the_row_lock_then_conflicts(
     first.close()
     thread.join(timeout=10)
     assert outcome["result"] == "revision_conflict"
+
+
+def log_of(app: FastAPI, world: World, enc: dict[str, Any]) -> list[dict[str, Any]]:
+    gm, _ = signed_in(app, "gm")
+    log: list[dict[str, Any]] = gm.get(f"{base(world)}/{enc['id']}/events").json()
+    return log
+
+
+def test_each_change_writes_exactly_one_event_numbered_by_revision(
+    app: FastAPI, world: World
+) -> None:
+    enc = create(app, world, p("A"), p("B"))
+    enc = set_initiatives(app, world, enc, {"A": 3, "B": 9})
+    enc = ok(command(app, world, enc, {"type": "start"}))
+    enc = ok(command(app, world, enc, {"type": "next_turn"}))
+    log = log_of(app, world, enc)
+    assert [e["sequence"] for e in log] == list(range(1, enc["revision"] + 1))
+    assert [e["kind"] for e in log] == [
+        "encounter_created",
+        "set_initiative",
+        "set_initiative",
+        "start",
+        "next_turn",
+    ]
+
+
+def test_failed_commands_write_no_event_and_keep_the_revision(app: FastAPI, world: World) -> None:
+    enc = create(app, world, p("A"), p("B"))
+    a = pid(enc, "A")
+    for cmd, status in (
+        ({"type": "damage", "participant_id": str(uuid.uuid4()), "amount": 1}, 422),
+        ({"type": "start"}, 422),
+        ({"type": "next_turn"}, 409),
+        ({"type": "override_hp", "participant_id": a, "hp_current": 50, "reason": "x"}, 422),
+        ({"type": "heal", "participant_id": a, "amount": 1}, 422),  # already full: no change
+        ({"type": "set_tie_break", "participant_id": a, "value": 0}, 422),  # unchanged
+    ):
+        assert command(app, world, enc, cmd).status_code == status, cmd
+    gm, _ = signed_in(app, "gm")
+    assert gm.get(f"{base(world)}/{enc['id']}").json()["revision"] == 1
+    assert len(log_of(app, world, enc)) == 1
+
+
+def test_a_command_that_changes_nothing_is_refused(app: FastAPI, world: World) -> None:
+    enc = create(app, world, p("Orc", 20, hp_current=0))
+    orc = pid(enc, "Orc")
+    for cmd in (
+        {"type": "damage", "participant_id": orc, "amount": 3},  # already 0, no temp
+        {"type": "override_hp", "participant_id": orc, "hp_current": 0, "reason": "same"},
+    ):
+        r = command(app, world, enc, cmd)
+        assert (r.status_code, r.json()["error"]["code"]) == (422, "no_change")
+
+
+def test_the_log_alone_reconstructs_participants_and_turns(app: FastAPI, world: World) -> None:
+    enc = create(app, world, p("A", 12), p("B", 30, modifier=2))
+    enc = set_initiatives(app, world, enc, {"A": 3, "B": 9})
+    enc = ok(command(app, world, enc, {"type": "start"}))
+    enc = ok(command(app, world, enc, {"type": "next_turn"}))
+    created, *_, start, turn = log_of(app, world, enc)
+    assert created["after"]["participants"] == [
+        {
+            "id": x["id"],
+            "name": x["name"],
+            "character_id": None,
+            "initiative_modifier": x["initiative_modifier"],
+            "hp_current": x["hp_max"],
+            "hp_max": x["hp_max"],
+            "hp_temp": 0,
+        }
+        for x in enc["participants"]
+    ]
+    b, a = pid(enc, "B"), pid(enc, "A")
+    assert (start["after"]["order"], start["after"]["current_participant_id"]) == ([b, a], b)
+    assert turn["after"]["current_participant_id"] == a
+
+
+def test_events_are_listed_in_the_order_they_were_applied(
+    app: FastAPI, engine: Engine, world: World
+) -> None:
+    """A transaction that started earlier but applied later must still be listed later
+    (now() is the transaction start, so timestamps cannot order the log)."""
+    enc = create(app, world, p("Orc"))
+    orc = pid(enc, "Orc")
+    late = Session(engine)
+    late.execute(text("SELECT 1"))  # its transaction (and now()) starts first
+    ok(command(app, world, enc, {"type": "damage", "participant_id": orc, "amount": 1}))
+    access = resolve_campaign_access(late, world.gm, world.campaign_a)
+    claimed = claim(late, world.gm, f"campaign:{world.campaign_a}", uuid.uuid4(), b"y" * 32)
+    request = CommandRequest.model_validate(
+        {"expected_revision": 2, "command": {"type": "damage", "participant_id": orc, "amount": 2}}
+    )
+    run_command(
+        late,
+        access,
+        world.gm,
+        uuid.UUID(enc["id"]),
+        request,
+        source=NoDice(),
+        operation_id=claimed.record.id,
+    )
+    late.commit()
+    late.close()
+    hp_chain = [
+        (e["before"]["hp_current"], e["after"]["hp_current"]) for e in log_of(app, world, enc)[1:]
+    ]
+    assert hp_chain == [(20, 19), (19, 17)]
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"name": "   ", "participants": [p("A")]},
+        {"name": "x", "participants": [p("   ")]},
+        {"name": "x", "participants": [{**p("A"), "hp_max": True}]},
+        {"name": "x", "participants": [{**p("A"), "hp_max": "20"}]},
+    ],
+)
+def test_names_must_be_visible_and_numbers_strict(
+    app: FastAPI, world: World, bad: dict[str, Any]
+) -> None:
+    assert send(app, base(world), bad).status_code == 422
+
+
+def test_amounts_must_be_json_integers(app: FastAPI, world: World) -> None:
+    enc = create(app, world, p("Orc"))
+    for amount in (True, "3", 2.0):
+        cmd = {"type": "damage", "participant_id": pid(enc, "Orc"), "amount": amount}
+        assert command(app, world, enc, cmd).status_code == 422
+
+
+def test_a_participant_reference_belongs_to_the_events_encounter(
+    app: FastAPI, world: World, db: Session
+) -> None:
+    enc = create(app, world, p("Orc"))
+    other = create(app, world, p("Elf"))
+    db.execute(text("ALTER TABLE mechanical_event DISABLE TRIGGER USER"))
+    try:
+        with pytest.raises(IntegrityError):
+            db.execute(
+                text("UPDATE mechanical_event SET participant_id = :p WHERE encounter_id = :e"),
+                {"p": pid(other, "Elf"), "e": enc["id"]},
+            )
+    finally:
+        db.rollback()

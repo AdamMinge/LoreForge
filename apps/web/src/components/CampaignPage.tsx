@@ -58,7 +58,7 @@ function PlayerCampaignPanel(props: { campaignId: string; onRevoked: () => void 
         {characters?.map((c) => <li key={c.id}>{c.name}</li>)}
       </ul>
       <Handouts campaignId={campaignId} onRevoked={props.onRevoked} />
-      <Dice campaignId={campaignId} />
+      <Dice campaignId={campaignId} onRevoked={props.onRevoked} />
     </>
   );
 }

@@ -110,8 +110,10 @@ def test_invalid_expressions_are_refused_without_echo(
     app.state.dice = NoDice()
     r = post(app, "alice", rolls_path(world), {"expression": expression})
     assert r.status_code == 422
-    assert r.json()["error"]["code"] in ("invalid_dice_expression", "validation_error")
-    assert expression not in r.text
+    error = r.json()["error"]
+    assert error["code"] in ("invalid_dice_expression", "validation_error")
+    error.pop("request_id")  # random hex: may contain e.g. "1d7" by chance
+    assert expression not in str(error)
     assert roll_count(db) == 0
 
 
@@ -212,3 +214,33 @@ def test_rolls_are_append_only(app: FastAPI, world: World, db: Session) -> None:
         with pytest.raises(DBAPIError, match="append-only"):
             db.execute(text(statement))
         db.rollback()
+
+
+@pytest.mark.parametrize(
+    ("path", "body"),
+    [
+        ("manual", {"declared_total": True}),
+        ("manual", {"declared_total": "17"}),
+        ("manual", {"declared_total": 17.0}),
+    ],
+)
+def test_numbers_must_be_json_integers(
+    app: FastAPI, world: World, db: Session, path: str, body: dict[str, Any]
+) -> None:
+    r = post(app, "alice", rolls_path(world, None, path), body)
+    assert r.status_code == 422
+    assert roll_count(db) == 0
+
+
+def test_every_roll_names_who_rolled_and_for_which_character(app: FastAPI, world: World) -> None:
+    app.state.dice = ScriptedDice([2, 3])
+    mine = post(
+        app, "alice", rolls_path(world), {"expression": "1d4", "character_id": str(world.pc_alice)}
+    ).json()
+    assert (mine["actor_display_name"], mine["character_name"]) == ("Alice", "PC-Alice")
+    post(app, "bob", rolls_path(world, None, "manual"), {"declared_total": 4})
+    gm, _ = signed_in(app, "gm")
+    listed = {
+        (r["actor_display_name"], r["character_name"]) for r in gm.get(rolls_path(world)).json()
+    }
+    assert listed == {("Alice", "PC-Alice"), ("Bob", None)}

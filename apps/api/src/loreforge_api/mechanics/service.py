@@ -2,6 +2,7 @@
 
 import uuid
 from collections.abc import Callable
+from dataclasses import dataclass
 
 from sqlalchemy import ColumnElement, select
 from sqlalchemy.orm import Session
@@ -14,6 +15,7 @@ from loreforge_api.campaigns.policy import (
     authorize,
 )
 from loreforge_api.errors import ApiError
+from loreforge_api.identity.models import Account
 from loreforge_api.mechanics.models import DiceRoll
 from loreforge_api.mechanics.rules import RULES_VERSION
 from loreforge_api.mechanics.rules.dice import DiceSource, parse, roll
@@ -161,3 +163,30 @@ def get_roll(db: Session, access: CampaignAccess, actor: uuid.UUID, roll_id: uui
 
 
 type Apply = Callable[[uuid.UUID], DiceRoll]
+
+
+@dataclass(frozen=True)
+class Names:
+    accounts: dict[uuid.UUID, str]
+    characters: dict[uuid.UUID, str]
+
+
+def names_for(db: Session, records: list[DiceRoll]) -> Names:
+    """Display labels for who rolled and for which character (one query each)."""
+    actors = {r.actor_account_id for r in records}
+    characters = {r.character_id for r in records if r.character_id is not None}
+    accounts = {
+        row.id: row.display_name
+        for row in db.execute(
+            select(Account.id, Account.display_name).where(Account.id.in_(actors))
+        )
+    }
+    names = {
+        row.id: row.name
+        for row in db.execute(
+            select(PlayerCharacter.id, PlayerCharacter.name).where(
+                PlayerCharacter.id.in_(characters)
+            )
+        )
+    }
+    return Names(accounts, names)

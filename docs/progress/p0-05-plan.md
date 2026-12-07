@@ -63,7 +63,7 @@
   - every GM command returns 403 for a player and 404 for an outsider, with no event or state change
   - players cannot read encounters (no published summary yet)
 - [x] **T4 Web + contracts:** a dice panel on the campaign page for any member (expression, Roll / Report physical roll, own history showing the dice and a "reported" label). A minimal GM encounter tracker is not built; the probe is API-level, and the tracker belongs to Phase 3. Vitest coverage: the server result is shown, a manual roll is labelled, and the client never sends a total for a server roll. Contracts are regenerated and checked. The e2e test covers a player server roll plus a GM viewing it.
-- [ ] **T5 Review + evidence:** ADR-0008 (mechanics authority, dice grammar, initiative and HP conventions, rules version), an independent review, `evidence/P0-05.md`, and progress updates.
+- [x] **T5 Review + evidence:** ADR-0008 (mechanics authority, dice grammar, initiative and HP conventions, rules version), an independent review, `evidence/P0-05.md`, and progress updates.
 
 ## Review focus
 

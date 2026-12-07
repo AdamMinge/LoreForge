@@ -73,7 +73,7 @@ def list_events(
         db.scalars(
             select(MechanicalEvent)
             .where(MechanicalEvent.encounter_id == encounter.id)
-            .order_by(MechanicalEvent.recorded_at, MechanicalEvent.id)
+            .order_by(MechanicalEvent.sequence)  # application order, not transaction start
         )
     )
 
@@ -84,6 +84,31 @@ def _hp(p: EncounterParticipant) -> dict[str, int]:
 
 def _progress(e: Encounter) -> dict[str, Any]:
     return {"status": e.status, "round": e.round, "turn_index": e.turn_index}
+
+
+def _turns(e: Encounter, participants: list[EncounterParticipant]) -> dict[str, Any]:
+    """Progress plus the computed order and whose turn it is (reconstructable from the log)."""
+    ids = turn_order(participants)
+    current = ids[e.turn_index] if e.status == "active" and ids else None
+    return {
+        **_progress(e),
+        "order": [str(i) for i in ids],
+        "current_participant_id": str(current) if current else None,
+    }
+
+
+def _snapshot(p: EncounterParticipant) -> dict[str, Any]:
+    return {
+        "id": str(p.id),
+        "name": p.name,
+        "character_id": str(p.character_id) if p.character_id else None,
+        "initiative_modifier": p.initiative_modifier,
+        **_hp(p),
+    }
+
+
+def no_change() -> ApiError:
+    return ApiError(422, "no_change", "That command would not change anything.")
 
 
 def _event(
@@ -104,6 +129,7 @@ def _event(
         MechanicalEvent(
             campaign_id=encounter.campaign_id,
             encounter_id=encounter.id,
+            sequence=encounter.revision,
             participant_id=participant_id,
             kind=kind,
             actor_account_id=actor,
@@ -159,6 +185,7 @@ def create_encounter(
             )
         )
     db.flush()
+    created = participants_of(db, encounter)
     _event(
         db,
         encounter,
@@ -167,7 +194,7 @@ def create_encounter(
         "encounter_created",
         inputs=request.model_dump(mode="json"),
         before={},
-        after=_progress(encounter),
+        after={**_progress(encounter), "participants": [_snapshot(p) for p in created]},
     )
     db.flush()
     return encounter
@@ -241,21 +268,21 @@ def run_command(
             if encounter.status != "planned":
                 raise invalid_state("The encounter has already started.")
             _rules(lambda: order([Combatant(str(p.id), p.initiative, 0, 0) for p in participants]))
-            before = _progress(encounter)
+            before = _turns(encounter, participants)
             encounter.status, encounter.round, encounter.turn_index = "active", 1, 0
-            record.update(before=before, after=_progress(encounter))
+            record.update(before=before, after=_turns(encounter, participants))
         case c.NextTurn():
             if encounter.status != "active":
                 raise invalid_state("The encounter is not running.")
-            before = _progress(encounter)
+            before = _turns(encounter, participants)
             encounter.turn_index, encounter.round = _rules(
                 lambda: advance(len(participants), encounter.turn_index, encounter.round)
             )
-            record.update(before=before, after=_progress(encounter))
+            record.update(before=before, after=_turns(encounter, participants))
         case c.End():
-            before = _progress(encounter)
-            encounter.status = "ended"
-            record.update(before=before, after=_progress(encounter))
+            before = _turns(encounter, participants)
+            encounter.status = "ended"  # from planned too: a cancelled encounter
+            record.update(before=before, after=_turns(encounter, participants))
         case c.Damage() | c.Heal() | c.TempHp() | c.OverrideHp():
             target = _participant(participants, cmd.participant_id)
             current = hp_rules.HitPoints(target.hp_current, target.hp_max, target.hp_temp)
@@ -278,6 +305,10 @@ def run_command(
             target.hp_current, target.hp_max, target.hp_temp = new.current, new.maximum, new.temp
             record.update(participant_id=target.id, before=before, after=_hp(target))
 
+    if record["before"] == record["after"] and "random" not in record:
+        # Like restoring identical content (ADR-0007): no revision, no event, no 409s
+        # for other GM tabs. A rolled initiative is a real event even if equal.
+        raise no_change()
     encounter.revision += 1
     _event(db, encounter, actor, operation_id, kind, **record)
     db.flush()
