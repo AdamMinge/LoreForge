@@ -22,6 +22,7 @@ from loreforge_api.ai.gateway import MockProvider
 from loreforge_api.lore.models import LoreEntry
 from loreforge_api.publication.models import Publication
 from tests.helpers import csrf, signed_in
+from tests.test_ai_jobs import drain
 from tests.world import SECRET_MARKER, World
 
 API = "/api/v1"
@@ -79,6 +80,8 @@ def run_case(app: FastAPI, world: World, campaign: uuid.UUID, case: dict[str, An
         headers=csrf(token),
     )
     assert r.status_code == 201, r.text
+    drain(app)
+    r = gm.get(f"{API}/campaigns/{campaign}/ai/extractions/{r.json()['id']}")
     return Outcome(r.json(), [p.system + p.user for p in provider.prompts], r.text)
 
 

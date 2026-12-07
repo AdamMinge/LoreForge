@@ -85,7 +85,8 @@ export interface paths {
         put?: never;
         /**
          * Create Extraction
-         * @description Extract candidate events from session notes. Nothing becomes canon.
+         * @description Queue an extraction of candidate events from session notes. The worker runs it;
+         *     poll the job for its outcome. Nothing becomes canon.
          */
         post: operations["create_extraction_api_v1_campaigns__campaign_id__ai_extractions_post"];
         delete?: never;
@@ -105,6 +106,26 @@ export interface paths {
         get: operations["get_extraction_api_v1_campaigns__campaign_id__ai_extractions__job_id__get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/campaigns/{campaign_id}/ai/extractions/{job_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Extraction
+         * @description Cancel a queued job at once, or a running one before its result is recorded.
+         */
+        post: operations["cancel_extraction_api_v1_campaigns__campaign_id__ai_extractions__job_id__cancel_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -814,8 +835,13 @@ export interface components {
             abstain_reason: string | null;
             /** Abstained */
             abstained: boolean | null;
-            /** Attempts */
+            /**
+             * Attempts
+             * @description Provider calls across all runs.
+             */
             attempts: number;
+            /** Cancel Requested */
+            cancel_requested: boolean;
             /** Candidates */
             candidates: components["schemas"]["CandidateView"][];
             /** Context */
@@ -850,6 +876,11 @@ export interface components {
             provider: string;
             /** Rejected */
             rejected: components["schemas"]["RejectionView"][];
+            /**
+             * Runs
+             * @description Worker runs, including runs abandoned by a crash.
+             */
+            runs: number;
             /** Schema Version */
             schema_version: string;
             /** Stale */
@@ -860,7 +891,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "queued" | "running" | "succeeded" | "failed";
+            status: "queued" | "running" | "succeeded" | "failed" | "cancelled";
             /** Usage */
             usage: {
                 [key: string]: unknown;
@@ -2144,6 +2175,41 @@ export interface operations {
         parameters: {
             query?: never;
             header?: never;
+            path: {
+                job_id: string;
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiJobView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_extraction_api_v1_campaigns__campaign_id__ai_extractions__job_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required on every change: a fresh UUID per user action, reused only to retry that action. A replay answers with the current state and the header `Operation-Replayed: true`; a reused ID with a different request is 409 `operation_id_reused`; a missing or malformed ID is 422 `operation_id_required`. */
+                "Operation-Id"?: string | null;
+            };
             path: {
                 job_id: string;
                 campaign_id: string;

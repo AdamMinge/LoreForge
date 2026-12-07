@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, Text
+from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, String, Text, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -18,8 +18,12 @@ class AiJob(Base):
     __tablename__ = "ai_job"
     __table_args__ = (
         CheckConstraint("kind IN ('debrief_extraction')", name="kind"),
-        CheckConstraint("status IN ('queued', 'running', 'succeeded', 'failed')", name="status"),
+        CheckConstraint(
+            "status IN ('queued', 'running', 'succeeded', 'failed', 'cancelled')", name="status"
+        ),
         Index("ix_ai_job_campaign_id_created_at", "campaign_id", "created_at"),
+        # The worker's claim: runnable queued jobs and running jobs whose lease expired.
+        Index("ix_ai_job_status_available_at", "status", "available_at"),
     )
 
     id: Mapped[uuid.UUID] = id_column()
@@ -42,4 +46,12 @@ class AiJob(Base):
     error_code: Mapped[str | None] = mapped_column(String(40))
     created_at: Mapped[datetime] = created_at_column()
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Worker lease (P0-07, ADR-0010): only the lease owner may record an outcome.
+    lease_owner: Mapped[str | None] = mapped_column(String(100))
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    run_count: Mapped[int] = mapped_column(default=0, server_default="0")
+    available_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    cancel_requested: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

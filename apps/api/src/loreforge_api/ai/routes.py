@@ -62,12 +62,14 @@ class ContextRefView(BaseModel):
 class AiJobView(BaseModel):
     id: uuid.UUID
     kind: str
-    status: Literal["queued", "running", "succeeded", "failed"]
+    status: Literal["queued", "running", "succeeded", "failed", "cancelled"]
     schema_version: str
     prompt_version: str
     provider: str
     model: str | None
-    attempts: int
+    attempts: int = Field(description="Provider calls across all runs.")
+    runs: int = Field(description="Worker runs, including runs abandoned by a crash.")
+    cancel_requested: bool
     notes: str
     include_gm_secrets: bool
     context: list[ContextRefView]
@@ -84,6 +86,15 @@ class AiJobView(BaseModel):
     finished_at: datetime | None
 
 
+_STATUS: dict[str, Literal["queued", "running", "succeeded", "failed", "cancelled"]] = {
+    "queued": "queued",
+    "running": "running",
+    "succeeded": "succeeded",
+    "failed": "failed",
+    "cancelled": "cancelled",
+}
+
+
 def _views(db: DbSession, records: list[AiJob]) -> list[AiJobView]:
     stale = jobs.stale_jobs(db, records)
     views = []
@@ -93,18 +104,14 @@ def _views(db: DbSession, records: list[AiJob]) -> list[AiJobView]:
             AiJobView(
                 id=job.id,
                 kind=job.kind,
-                status="succeeded"
-                if job.status == "succeeded"
-                else "failed"
-                if job.status == "failed"
-                else "running"
-                if job.status == "running"
-                else "queued",
+                status=_STATUS[job.status],
                 schema_version=job.schema_version,
                 prompt_version=job.prompt_version,
                 provider=job.provider,
                 model=job.model,
                 attempts=job.attempts,
+                runs=job.run_count,
+                cancel_requested=job.cancel_requested,
                 notes=job.notes,
                 include_gm_secrets=job.include_gm_secrets,
                 context=[ContextRefView.model_validate(r) for r in job.context_refs],
@@ -139,12 +146,12 @@ def create_extraction(
     db: DbSession,
     key: OperationKey,
 ) -> AiJobView:
-    """Extract candidate events from session notes. Nothing becomes canon."""
+    """Queue an extraction of candidate events from session notes. The worker runs it;
+    poll the job for its outcome. Nothing becomes canon."""
     provider = _provider(request)
-    queued: list[jobs.Queued] = []
 
     def apply(operation: uuid.UUID) -> uuid.UUID:
-        item = jobs.queue_extraction(
+        job = jobs.queue_extraction(
             db,
             access,
             actor.account_id,
@@ -153,14 +160,11 @@ def create_extraction(
             provider=provider,
             operation_id=operation,
         )
-        queued.append(item)
-        return item.job.id
+        return job.id
 
     def render(job_id: uuid.UUID | None, new: bool) -> AiJobView:
         if job_id is None:  # pragma: no cover - always recorded
             raise ApiError(500, "internal_error", "The operation has no recorded result.")
-        if new:
-            jobs.execute(db, queued[0], provider)  # a replay never calls the provider
         return _views(db, [jobs.get_job(db, access, job_id)])[0]
 
     return run_operation(
@@ -186,3 +190,38 @@ def list_extractions(access: Access, db: DbSession) -> list[AiJobView]:
 @router.get("/campaigns/{campaign_id}/ai/extractions/{job_id}")
 def get_extraction(job_id: uuid.UUID, access: Access, db: DbSession) -> AiJobView:
     return _views(db, [jobs.get_job(db, access, job_id)])[0]
+
+
+@router.post("/campaigns/{campaign_id}/ai/extractions/{job_id}/cancel")
+def cancel_extraction(
+    job_id: uuid.UUID,
+    request: Request,
+    response: Response,
+    access: Access,
+    actor: CurrentActor,
+    db: DbSession,
+    key: OperationKey,
+) -> AiJobView:
+    """Cancel a queued job at once, or a running one before its result is recorded."""
+
+    def apply(operation: uuid.UUID) -> uuid.UUID:
+        return jobs.cancel_job(db, access, job_id).id
+
+    def render(recorded: uuid.UUID | None, new: bool) -> AiJobView:
+        if recorded is None:  # pragma: no cover - always recorded
+            raise ApiError(500, "internal_error", "The operation has no recorded result.")
+        return _views(db, [jobs.get_job(db, access, recorded)])[0]
+
+    return run_operation(
+        db,
+        request,
+        response,
+        actor=actor.account_id,
+        scope=campaign_scope(access),
+        key=key,
+        body=None,
+        result_type="ai_job",
+        status=200,
+        apply=apply,
+        render=render,
+    )

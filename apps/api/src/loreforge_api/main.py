@@ -7,7 +7,7 @@ from fastapi import Depends, FastAPI
 
 from loreforge_api import health
 from loreforge_api.ai import routes as ai_routes
-from loreforge_api.ai.gateway import AbstainingProvider, AiProvider, NoProvider
+from loreforge_api.ai.gateway import provider_for
 from loreforge_api.assets import routes as asset_routes
 from loreforge_api.assets.storage import AssetStore
 from loreforge_api.campaigns import routes as campaign_routes
@@ -53,8 +53,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.passwords = PasswordService(settings.password_hash_profile)
     app.state.asset_store = AssetStore(settings.asset_dir)
     app.state.dice = SystemDice()  # the only production source of randomness for rolls
-    ai: AiProvider = AbstainingProvider() if settings.ai_provider == "mock" else NoProvider()
-    app.state.ai = ai
+    app.state.ai = provider_for(settings)  # the API only checks availability; the worker calls it
     app.state.limiters = {
         "login_email_client": SlidingWindowLimiter(5, _FIFTEEN_MINUTES),
         "login_email": SlidingWindowLimiter(50, _FIFTEEN_MINUTES),

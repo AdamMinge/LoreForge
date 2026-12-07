@@ -59,6 +59,16 @@ services:
       timeout: 5s
       retries: 20
 
+  worker:
+    # AI job worker (ADR-0010): claims queued jobs under a lease. No ports at all.
+    image: loreforge/api:dev
+    command: ["python", "-m", "loreforge_api.ai.worker"]
+    environment: *api-env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
   web:
     build: ../apps/web
     environment:

@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from typing import Protocol
 
 from loreforge_api.ai.prompting import Prompt
+from loreforge_api.config import Settings
 
 
 class ProviderUnavailable(Exception):
@@ -68,3 +69,8 @@ class AbstainingProvider:
             '"candidates": []}'
         )
         return ProviderResult(text, "mock-abstain", {"input_chars": len(prompt.user)})
+
+
+def provider_for(settings: Settings) -> AiProvider:
+    """The configured provider, shared by the API (to refuse early) and the worker."""
+    return AbstainingProvider() if settings.ai_provider == "mock" else NoProvider()

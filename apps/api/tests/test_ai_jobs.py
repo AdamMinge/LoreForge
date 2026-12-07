@@ -74,6 +74,38 @@ def extract(
     )
 
 
+def done(
+    app: FastAPI,
+    world: World,
+    body: dict[str, Any] | None = None,
+    key: uuid.UUID | None = None,
+) -> dict[str, Any]:
+    """Queue an extraction, let the worker run it to a final state, and read it back."""
+    r = extract(app, world, body, key=key)
+    assert r.status_code == 201, r.text
+    assert r.json()["status"] in {"queued", "succeeded", "failed", "cancelled"}
+    drain(app)
+    gm, _ = signed_in(app, "gm")
+    job: dict[str, Any] = gm.get(
+        f"{API}/campaigns/{world.campaign_a}/ai/extractions/{r.json()['id']}"
+    ).json()
+    return job
+
+
+def drain(app: FastAPI) -> None:
+    """Run the worker until every job is final. The clock is moved past any backoff."""
+    from datetime import UTC, datetime, timedelta
+
+    from loreforge_api.ai import worker
+
+    later = datetime.now(UTC) + timedelta(days=1)
+    for _ in range(50):
+        if not worker.run_one(app.state.engine, app.state.ai, owner="test", now=later):
+            return
+        later += timedelta(days=1)
+    raise AssertionError("the worker did not settle")
+
+
 def jobs(db: Session) -> int:
     db.expire_all()
     return db.scalar(select(func.count()).select_from(AiJob)) or 0
@@ -94,9 +126,7 @@ def test_extraction_returns_validated_candidates_from_scoped_context(
 ) -> None:
     provider = MockProvider([answer])
     app.state.ai = provider
-    r = extract(app, world)
-    assert r.status_code == 201, r.text
-    job = r.json()
+    job = done(app, world)
     assert (job["status"], job["attempts"], job["schema_version"]) == (
         "succeeded",
         1,
@@ -118,7 +148,7 @@ def test_gm_secrets_reach_the_provider_only_on_opt_in(
 ) -> None:
     provider = MockProvider([answer])
     app.state.ai = provider
-    assert extract(app, world, {"notes": NOTES, "include_gm_secrets": True}).status_code == 201
+    done(app, world, {"notes": NOTES, "include_gm_secrets": True})
     assert f"{SECRET_MARKER} Mira" in provider.prompts[0].user
 
 
@@ -127,7 +157,7 @@ def test_invalid_output_gets_one_correction_with_codes_only(
 ) -> None:
     provider = MockProvider(["GARBAGE-OUTPUT {", answer])
     app.state.ai = provider
-    job = extract(app, world).json()
+    job = done(app, world)
     assert (job["status"], job["attempts"]) == ("succeeded", 2)
     retry = provider.prompts[1].user
     assert "malformed_json" in retry
@@ -139,12 +169,10 @@ def test_twice_invalid_output_fails_visibly_and_changes_nothing(
 ) -> None:
     app.state.ai = MockProvider(['{"abstained": false, "candidates": [], "publish": true}', "nope"])
     before = [(e.title, e.revision) for e in db.scalars(select(LoreEntry).order_by(LoreEntry.id))]
-    r = extract(app, world)
-    assert r.status_code == 201
-    job = r.json()
+    job = done(app, world)
     assert (job["status"], job["error_code"], job["attempts"]) == ("failed", "ai_output_invalid", 2)
     assert job["candidates"] == []
-    assert "nope" not in r.text
+    assert "nope" not in json.dumps(job)
     db.expire_all()
     assert [
         (e.title, e.revision) for e in db.scalars(select(LoreEntry).order_by(LoreEntry.id))
@@ -159,9 +187,12 @@ def test_a_replay_neither_creates_a_job_nor_calls_the_provider_again(
     app.state.ai = provider
     key = uuid.uuid4()
     first = extract(app, world, key=key)
+    drain(app)
     again = extract(app, world, key=key)
+    drain(app)
     assert again.headers["Operation-Replayed"] == "true"
-    assert again.json() == first.json()
+    assert again.json()["id"] == first.json()["id"]
+    assert again.json()["status"] == "succeeded"  # the current state, re-rendered
     assert len(provider.prompts) == 1
     assert jobs(db) == 1
 
@@ -197,12 +228,11 @@ def test_a_provider_failure_is_a_visible_failed_job_without_details(
     def fail(_: Prompt) -> str:
         raise failure
 
-    app.state.ai = MockProvider([fail])
-    r = extract(app, world)
-    assert r.status_code == 201
-    assert (r.json()["status"], r.json()["error_code"]) == ("failed", code)
-    assert "sk-live" not in r.text
-    assert "10.0.0.5" not in r.text
+    app.state.ai = MockProvider([fail] * 3)  # unavailability is retried (bounded)
+    job = done(app, world)
+    assert (job["status"], job["error_code"]) == ("failed", code)
+    assert "sk-live" not in json.dumps(job)
+    assert "10.0.0.5" not in json.dumps(job)
 
 
 def test_only_the_gm_can_use_ai(
@@ -224,7 +254,7 @@ def test_a_result_becomes_stale_when_its_context_changes(
     app: FastAPI, world: World, entries: dict[str, str]
 ) -> None:
     app.state.ai = MockProvider([answer])
-    job = extract(app, world).json()
+    job = done(app, world)
     gm, token = signed_in(app, "gm")
     gm.patch(
         f"{API}/campaigns/{world.campaign_a}/lore/{entries['mira']}",
@@ -275,10 +305,9 @@ def test_output_postgresql_cannot_store_never_strands_the_job(
 
     app.state.ai = MockProvider([poisoned, poisoned])
     key = uuid.uuid4()
-    r = extract(app, world, key=key)
-    assert r.status_code == 201, r.text
-    assert (r.json()["status"], r.json()["error_code"]) == ("failed", "ai_output_invalid")
-    assert r.json()["corrections"] == ["schema_invalid", "schema_invalid"]
+    job = done(app, world, key=key)
+    assert (job["status"], job["error_code"]) == ("failed", "ai_output_invalid")
+    assert job["corrections"] == ["schema_invalid", "schema_invalid"]
     again = extract(app, world, key=key)
     assert again.json()["status"] == "failed"
     assert _status(db) == [("failed", 2, "ai_output_invalid")]
@@ -297,7 +326,7 @@ def test_odd_provider_metadata_is_bounded_not_fatal(
             return ProviderResult(answer(prompt), "m" * 300, usage)
 
     app.state.ai = Odd()
-    job = extract(app, world).json()
+    job = done(app, world)
     assert job["status"] == "succeeded"
     assert len(job["model"]) <= 64
     assert job["usage"] == {"output_tokens": 7}
@@ -310,18 +339,17 @@ def test_a_failure_while_recording_the_outcome_fails_the_job_visibly(
     db: Session,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from loreforge_api.ai import jobs as ai_jobs
+    from loreforge_api.ai import worker
 
     def broken(*_: Any) -> Any:
         raise RuntimeError("secret detail sk-live-9")
 
-    monkeypatch.setattr(ai_jobs, "_result", broken)
+    monkeypatch.setattr(worker, "_result", broken)
     app.state.ai = MockProvider([answer])
     key = uuid.uuid4()
-    r = extract(app, world, key=key)
-    assert r.status_code == 201, r.text
-    assert (r.json()["status"], r.json()["error_code"]) == ("failed", "internal_error")
-    assert "sk-live" not in r.text
+    job = done(app, world, key=key)
+    assert (job["status"], job["error_code"]) == ("failed", "internal_error")
+    assert "sk-live" not in json.dumps(job)
     assert extract(app, world, key=key).json()["status"] == "failed"
     assert _status(db) == [("failed", 1, "internal_error")]
 
@@ -338,7 +366,7 @@ def test_the_job_is_running_while_the_provider_is_called(
         return answer(prompt)
 
     app.state.ai = MockProvider([observe])
-    job = extract(app, world).json()
+    job = done(app, world)
     assert seen == [("running", True)]
     assert job["status"] == "succeeded"
     assert job["started_at"] is not None
@@ -364,7 +392,7 @@ def test_context_including_opted_in_secrets_stays_within_one_budget(
         assert r.status_code == 201, r.text
     provider = MockProvider([answer])
     app.state.ai = provider
-    assert extract(app, world, {"notes": NOTES, "include_gm_secrets": True}).status_code == 201
+    done(app, world, {"notes": NOTES, "include_gm_secrets": True})
     user = provider.prompts[0].user
     assert len(user) <= len(NOTES) + MAX_CONTEXT_CHARS + 600  # tags, ids, JSON keys
 
@@ -374,7 +402,7 @@ def test_notes_are_stored_in_nfc_and_nul_is_refused(app: FastAPI, world: World) 
 
     app.state.ai = MockProvider([lambda _: '{"abstained": true, "candidates": []}'])
     nfd = unicodedata.normalize("NFD", "Zofia zatopiła łódź.")
-    job = extract(app, world, {"notes": nfd}).json()
+    job = done(app, world, {"notes": nfd})
     assert job["notes"] == unicodedata.normalize("NFC", nfd)
     r = extract(app, world, {"notes": "Mira\u0000paid"})
     assert (r.status_code, r.json()["error"]["code"]) == (422, "validation_error")
@@ -411,7 +439,7 @@ def test_a_provider_failure_logs_only_the_error_type(
 
     app.state.ai = MockProvider([fail])
     with caplog.at_level("DEBUG"):
-        assert extract(app, world).json()["error_code"] == "ai_provider_error"
+        assert done(app, world)["error_code"] == "ai_provider_error"
     logged = "\n".join(r.getMessage() for r in caplog.records)
     assert "ai_provider_failed" in logged and "RuntimeError" in logged
     for leak in ("sk-live-777", "10.0.0.9", "Mira paid"):
@@ -423,7 +451,7 @@ def test_polish_job_staleness_follows_only_the_entries_it_used(app: FastAPI, wor
     used = lore(app, world.campaign_a, "Wilcza Skała", "Klif nad zatoką")
     other = lore(app, world.campaign_a, "Stary Młyn", "Ruiny")
     app.state.ai = MockProvider([lambda _: '{"abstained": true, "candidates": []}'])
-    job = extract(app, world, {"notes": notes}).json()
+    job = done(app, world, {"notes": notes})
     assert [c["entry_id"] for c in job["context"]] == [used]
     gm, token = signed_in(app, "gm")
     url = f"{API}/campaigns/{world.campaign_a}"
@@ -451,6 +479,6 @@ def test_secrets_not_sent_do_not_use_up_the_context_budget(app: FastAPI, world: 
         assert r.status_code == 201, r.text
     provider = MockProvider([answer])
     app.state.ai = provider
-    assert extract(app, world).status_code == 201
+    done(app, world)
     user = provider.prompts[0].user
     assert all(body in user for body in bodies.values())

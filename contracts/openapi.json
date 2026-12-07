@@ -45,8 +45,13 @@
             "title": "Abstained"
           },
           "attempts": {
+            "description": "Provider calls across all runs.",
             "title": "Attempts",
             "type": "integer"
+          },
+          "cancel_requested": {
+            "title": "Cancel Requested",
+            "type": "boolean"
           },
           "candidates": {
             "items": {
@@ -140,6 +145,11 @@
             "title": "Rejected",
             "type": "array"
           },
+          "runs": {
+            "description": "Worker runs, including runs abandoned by a crash.",
+            "title": "Runs",
+            "type": "integer"
+          },
           "schema_version": {
             "title": "Schema Version",
             "type": "string"
@@ -165,7 +175,8 @@
               "queued",
               "running",
               "succeeded",
-              "failed"
+              "failed",
+              "cancelled"
             ],
             "title": "Status",
             "type": "string"
@@ -192,6 +203,8 @@
           "provider",
           "model",
           "attempts",
+          "runs",
+          "cancel_requested",
           "notes",
           "include_gm_secrets",
           "context",
@@ -3007,7 +3020,7 @@
         ]
       },
       "post": {
-        "description": "Extract candidate events from session notes. Nothing becomes canon.",
+        "description": "Queue an extraction of candidate events from session notes. The worker runs it;\npoll the job for its outcome. Nothing becomes canon.",
         "operationId": "create_extraction_api_v1_campaigns__campaign_id__ai_extractions_post",
         "parameters": [
           {
@@ -3125,6 +3138,78 @@
           }
         },
         "summary": "Get Extraction",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/api/v1/campaigns/{campaign_id}/ai/extractions/{job_id}/cancel": {
+      "post": {
+        "description": "Cancel a queued job at once, or a running one before its result is recorded.",
+        "operationId": "cancel_extraction_api_v1_campaigns__campaign_id__ai_extractions__job_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "campaign_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Campaign Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Required on every change: a fresh UUID per user action, reused only to retry that action. A replay answers with the current state and the header `Operation-Replayed: true`; a reused ID with a different request is 409 `operation_id_reused`; a missing or malformed ID is 422 `operation_id_required`.",
+            "in": "header",
+            "name": "Operation-Id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Required on every change: a fresh UUID per user action, reused only to retry that action. A replay answers with the current state and the header `Operation-Replayed: true`; a reused ID with a different request is 409 `operation_id_reused`; a missing or malformed ID is 422 `operation_id_required`.",
+              "title": "Operation-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiJobView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel Extraction",
         "tags": [
           "ai"
         ]
