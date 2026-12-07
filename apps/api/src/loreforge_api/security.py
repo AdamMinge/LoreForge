@@ -61,6 +61,15 @@ def get_optional_actor(request: Request, db: Annotated[Session, Depends(get_db)]
     resolved = resolve_session(db, settings, token)
     if resolved is None:
         return None
+    limiter = request.app.state.limiters["requests_account"]
+    key = str(resolved.account_id)  # never the client address, which a client could forge
+    if not limiter.acquire(key):
+        raise ApiError(
+            429,
+            "rate_limited",
+            "Too many requests. Wait a moment and try again.",
+            headers={"Retry-After": str(limiter.retry_after(key))},
+        )
     if request.method in UNSAFE_METHODS:
         supplied = request.headers.get(CSRF_HEADER, "")
         if not hmac.compare_digest(hash_token(supplied), resolved.csrf_token_hash):

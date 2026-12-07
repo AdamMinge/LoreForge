@@ -46,7 +46,7 @@
     - a cancel before and during a run;
     - two workers never run one job;
     - provider failures are logged by type only.
-- [ ] **T2 Request logging and rate limits (SEC-10):**
+- [x] **T2 Request logging and rate limits (SEC-10):**
   - The access-log middleware: route template, never the query string or cookie.
   - The per-account read rate limit with `Retry-After`.
   - Tests: log lines for a request carrying a token in the query, a cookie and a password body; 429 after the limit; the limit is keyed by account, not by a forged `X-Forwarded-For`.

@@ -39,6 +39,9 @@ class Settings(BaseSettings):
     # AI provider (ADR-0009). "none": AI features answer 503 and play is unaffected.
     # "mock": a local, always-abstaining stand-in for development and demos only.
     ai_provider: Literal["none", "mock"] = "none"
+    # Requests per account per minute (P0-07). Live refresh polls every 3 s per panel, so
+    # this leaves room for several tabs while bounding a runaway or abusive client.
+    requests_per_minute: int = Field(default=300, ge=30, le=10_000)
 
     @model_validator(mode="after")
     def _production_guards(self) -> Self:

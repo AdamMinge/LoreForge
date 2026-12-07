@@ -1,5 +1,6 @@
 """Application factory. Run with ``uvicorn loreforge_api.main:create_app --factory``."""
 
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -29,7 +30,18 @@ _FIFTEEN_MINUTES = 15 * 60
 API_PREFIX = "/api/v1"
 
 
+def _configure_logging() -> None:
+    """Application logs (already redacted at the source) go to stderr at INFO, once."""
+    logger = logging.getLogger("loreforge_api")
+    if not logger.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter("%(levelname)s %(name)s %(message)s"))
+        logger.addHandler(handler)
+        logger.setLevel(logging.INFO)
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
+    _configure_logging()
     settings = settings or Settings()
     expose_docs = settings.environment != "production"
     engine = make_engine(settings)  # lazy: no connection is opened here
@@ -59,6 +71,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         "login_email": SlidingWindowLimiter(50, _FIFTEEN_MINUTES),
         "login_ip": SlidingWindowLimiter(30, _FIFTEEN_MINUTES),
         "redeem_ip": SlidingWindowLimiter(10, _FIFTEEN_MINUTES),
+        "requests_account": SlidingWindowLimiter(settings.requests_per_minute, 60),
     }
     install_error_handling(app)
     app.include_router(health.router, prefix=API_PREFIX)

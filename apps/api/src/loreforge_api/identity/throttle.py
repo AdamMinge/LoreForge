@@ -3,6 +3,7 @@
 Limitation (documented in ADR-0003): state is per process and lost on restart.
 """
 
+import math
 import threading
 import time
 from collections import deque
@@ -41,6 +42,15 @@ class SlidingWindowLimiter:
                 self._evict(now)
             self._events.setdefault(key, deque()).append(now)
             return True
+
+    def retry_after(self, key: str) -> int:
+        """Whole seconds until ``key`` has a free slot again (at least 1)."""
+        with self._lock:
+            now = self._clock()
+            events = self._prune(key, now)
+            if len(events) < self.limit:
+                return 1
+            return max(1, math.ceil(events[0] + self.window_seconds - now))
 
     def refund(self, key: str) -> None:
         """Returns the most recent slot (e.g. the attempt succeeded and should not count)."""

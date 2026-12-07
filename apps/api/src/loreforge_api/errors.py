@@ -12,6 +12,7 @@ the validation ``type`` and a fixed server-authored message.
 """
 
 import logging
+import time
 import traceback
 import uuid
 from typing import Any
@@ -23,6 +24,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 logger = logging.getLogger("loreforge_api.errors")
+access_logger = logging.getLogger("loreforge_api.access")
 
 REQUEST_ID_HEADER = "x-request-id"
 
@@ -113,11 +115,14 @@ class RequestContextMiddleware:
         request_id = uuid.uuid4().hex
         scope.setdefault("state", {})["request_id"] = request_id
         response_started = False
+        status = 500
+        started = time.perf_counter()
 
         async def send_with_headers(message: Message) -> None:
-            nonlocal response_started
+            nonlocal response_started, status
             if message["type"] == "http.response.start":
                 response_started = True
+                status = message["status"]
                 headers = [
                     (k, v)
                     for k, v in message.get("headers", [])
@@ -146,6 +151,23 @@ class RequestContextMiddleware:
                 500, "internal_error", "An unexpected error occurred.", request_id
             )
             await response(scope, receive, send)
+        finally:
+            _log_access(scope, status, started, request_id)
+
+
+def _log_access(scope: Scope, status: int, started: float, request_id: str) -> None:
+    """One line per request (SEC-10): the route *template*, never the concrete path, query
+    string, headers, cookies or body, any of which can carry tokens or private names."""
+    route = scope.get("route")
+    template = getattr(route, "path", None)
+    access_logger.info(
+        "request method=%s route=%s status=%s duration_ms=%d request_id=%s",
+        scope.get("method", "-"),
+        template or "<unmatched>",  # relative to the /api/v1 router prefix
+        status,
+        (time.perf_counter() - started) * 1000,
+        request_id,
+    )
 
 
 async def _http_exception_handler(request: Request, exc: Exception) -> JSONResponse:

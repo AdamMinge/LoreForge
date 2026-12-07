@@ -18,6 +18,6 @@ RUN useradd --system --uid 10001 --no-create-home loreforge \
     && install -d -o loreforge -g loreforge -m 0700 /var/lib/loreforge/assets
 USER loreforge
 EXPOSE 8000
-# Access log disabled: request lines can carry query strings (tokens). Structured,
-# redacted request logging is part of P0-07.
+# Uvicorn access log disabled: request lines can carry query strings (tokens). The app
+# logs one structured line per request with the route template only (errors.py).
 CMD ["uvicorn", "loreforge_api.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
