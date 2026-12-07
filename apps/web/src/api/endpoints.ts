@@ -91,6 +91,14 @@ export const endpoints = {
     ),
   feed: (campaignId: string, etag: string | null) =>
     getIfChanged<Schemas["FeedView"]>(`/campaigns/${id(campaignId)}/feed`, etag),
+  rolls: (campaignId: string) => api<Schemas["RollView"][]>(`/campaigns/${id(campaignId)}/rolls`),
+  roll: (campaignId: string, body: Schemas["RollRequest"]) =>
+    api<Schemas["RollView"]>(`/campaigns/${id(campaignId)}/rolls`, { method: "POST", body }),
+  reportRoll: (campaignId: string, body: Schemas["ManualRollRequest"]) =>
+    api<Schemas["RollView"]>(`/campaigns/${id(campaignId)}/rolls/manual`, {
+      method: "POST",
+      body,
+    }),
 };
 
 export const handoutAssetUrl = (campaignId: string, publicationId: string) =>

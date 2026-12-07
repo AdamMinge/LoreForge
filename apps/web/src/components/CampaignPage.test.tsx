@@ -12,12 +12,14 @@ const gmPublishingRoutes = {
   [`GET /api/v1/campaigns/${CID}/lore`]: () => json(200, []),
   [`GET /api/v1/campaigns/${CID}/publications`]: () => json(200, []),
   [`GET /api/v1/campaigns/${CID}/assets`]: () => json(200, []),
+  [`GET /api/v1/campaigns/${CID}/rolls`]: () => json(200, []),
 };
 
 test("player view is cleared when the feed reports lost access", async () => {
   mockApi({
     [`GET /api/v1/campaigns/${CID}`]: () => json(200, { role: "player", id: CID, name: "Campaign A" }),
     [`GET /api/v1/campaigns/${CID}/characters`]: () => json(200, [{ id: "pc1", name: "PC-Alice" }]),
+    [`GET /api/v1/campaigns/${CID}/rolls`]: () => json(200, []),
     [`GET /api/v1/campaigns/${CID}/feed`]: () =>
       json(404, { error: { code: "not_found", message: "The requested resource was not found.", request_id: "r" } }),
   });
@@ -31,6 +33,7 @@ test("player view shows only the projection and never calls GM endpoints", async
   const calls = mockApi({
     [`GET /api/v1/campaigns/${CID}`]: () => json(200, { role: "player", id: CID, name: "Campaign A" }),
     [`GET /api/v1/campaigns/${CID}/characters`]: () => json(200, [{ id: "pc1", name: "PC-Alice" }]),
+    [`GET /api/v1/campaigns/${CID}/rolls`]: () => json(200, []),
     [`GET /api/v1/campaigns/${CID}/feed`]: () => json(200, { handouts: [] }),
   });
   render(<CampaignPage campaignId={CID} />);

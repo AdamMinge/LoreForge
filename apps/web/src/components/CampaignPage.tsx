@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import type { Schemas } from "../api/client";
 import { endpoints, type CampaignView, type CharacterView } from "../api/endpoints";
 import { ErrorMessage } from "./ErrorMessage";
+import { Dice } from "./Dice";
 import { GmPublishing } from "./GmPublishing";
 import { Handouts } from "./Handouts";
 
@@ -57,6 +58,7 @@ function PlayerCampaignPanel(props: { campaignId: string; onRevoked: () => void 
         {characters?.map((c) => <li key={c.id}>{c.name}</li>)}
       </ul>
       <Handouts campaignId={campaignId} onRevoked={props.onRevoked} />
+      <Dice campaignId={campaignId} />
     </>
   );
 }
@@ -208,6 +210,7 @@ function GmCampaignPanel({ campaign }: { campaign: Schemas["GmCampaignView"] }) 
         ))}
       </ul>
       <GmPublishing campaignId={campaign.id} members={members} />
+      <Dice campaignId={campaign.id} />
 
       <h3>Characters (spike)</h3>
       <form onSubmit={createCharacter} aria-label="New character">
