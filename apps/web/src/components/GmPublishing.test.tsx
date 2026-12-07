@@ -182,3 +182,70 @@ test("image upload sends the raw file with its type", async () => {
   const upload = calls.find((c) => c.url.includes("/assets?label="));
   expect(upload?.headers["Content-Type"]).toBe("image/png");
 });
+
+// --- REL-05: uncertain saves, unsent text, reconnect (P0-07) ---------------------------------
+
+function flaky(failures: number, response: () => Response) {
+  let left = failures;
+  return () => {
+    if (left > 0) {
+      left -= 1;
+      throw new TypeError("Failed to fetch"); // the connection dropped: outcome unknown
+    }
+    return response();
+  };
+}
+
+test("a save with an unknown outcome keeps the text and Retry resends the same Operation-Id", async () => {
+  const created = { ...entry, id: "e2", title: "Ferry", revision: 1 };
+  const calls = routes({ [`POST ${BASE}/lore`]: flaky(3, () => json(201, created)) });
+  render(<GmPublishing campaignId={CID} members={members} />);
+  const form = await screen.findByRole("form", { name: "New lore entry" });
+  await userEvent.type(within(form).getByLabelText("Title"), "Ferry");
+  await userEvent.click(within(form).getByRole("button", { name: "Add lore entry" }));
+
+  await vi.waitFor(() =>
+    expect(within(form).getByRole("status")).toHaveTextContent(/not saved yet/i),
+  );
+  expect(within(form).getByRole("status")).toHaveTextContent(
+    /may or may not have reached the server/i,
+  );
+  expect(within(form).getByLabelText("Title")).toHaveValue("Ferry"); // nothing is lost
+
+  await userEvent.click(within(form).getByRole("button", { name: "Retry sending" }));
+  await within(form).findByText(/saved/i, { selector: "[role=status]" });
+  expect(within(form).getByLabelText("Title")).toHaveValue(""); // reset after a real save
+  const posts = calls.filter((c) => c.method === "POST" && c.url === `${BASE}/lore`);
+  expect(posts).toHaveLength(4); // 1 + 2 automatic retries, then the user's retry
+  expect(new Set(posts.map((c) => c.headers["Operation-Id"])).size).toBe(1);
+  expect(posts.every((c) => (c.body as { title: string }).title === "Ferry")).toBe(true);
+});
+
+test("an editor with unsent changes warns before the page unloads", async () => {
+  routes({ [`POST ${BASE}/lore`]: () => json(201, { ...entry, id: "e3" }) });
+  render(<GmPublishing campaignId={CID} members={members} />);
+  const form = await screen.findByRole("form", { name: "New lore entry" });
+  const unload = () => {
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  expect(unload()).toBe(false);
+  await userEvent.type(within(form).getByLabelText("Summary"), "draft");
+  expect(within(form).getByRole("status")).toHaveTextContent(/unsaved changes/i);
+  expect(unload()).toBe(true);
+  await userEvent.type(within(form).getByLabelText("Title"), "Ferry");
+  await userEvent.click(within(form).getByRole("button", { name: "Add lore entry" }));
+  await within(form).findByText(/saved/i, { selector: "[role=status]" });
+  expect(unload()).toBe(false);
+});
+
+test("the GM view reloads committed state when the connection comes back", async () => {
+  const calls = routes();
+  render(<GmPublishing campaignId={CID} members={members} />);
+  await screen.findByRole("list", { name: "Lore entries" });
+  const loads = () => calls.filter((c) => c.method === "GET" && c.url === `${BASE}/lore`).length;
+  const before = loads();
+  window.dispatchEvent(new Event("online"));
+  await vi.waitFor(() => expect(loads()).toBe(before + 1));
+});

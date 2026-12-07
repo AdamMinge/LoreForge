@@ -62,7 +62,7 @@
     - a forged `X-Forwarded-For` cannot evade the login limit;
     - the worker is running;
     - no secrets in any service log.
-- [ ] **T4 Two browser profiles over HTTPS, reconnect and restart (REL-05):**
+- [x] **T4 Two browser profiles over HTTPS, reconnect and restart (REL-05):**
   - The web client: refetch on `online`; a "Not saved" state and a `beforeunload` warning for dirty editors.
   - Vitest tests for those.
   - `scripts/e2e.sh --https` runs the journeys against the production stack with a CA-trusting Chrome profile.

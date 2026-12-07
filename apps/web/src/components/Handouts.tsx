@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ApiError, type Schemas } from "../api/client";
 import { endpoints, handoutAssetUrl } from "../api/endpoints";
+import { useOnReconnect } from "../connection";
 
 type Props = {
   campaignId: string;
@@ -17,13 +18,19 @@ export function Handouts({ campaignId, intervalMs = 3000, onRevoked }: Props) {
   const [connectionLost, setConnectionLost] = useState(false);
   const onRevokedRef = useRef(onRevoked);
   onRevokedRef.current = onRevoked;
+  const wakeRef = useRef<() => void>(() => {});
+  useOnReconnect(() => wakeRef.current()); // poll at once when the connection is back
 
   useEffect(() => {
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let etag: string | null = null;
+    let inFlight = false;
+    let stopped = false;
 
     async function poll() {
+      inFlight = true;
+      clearTimeout(timer);
       try {
         const result = await endpoints.feed(campaignId, etag);
         if (cancelled) return;
@@ -38,24 +45,32 @@ export function Handouts({ campaignId, intervalMs = 3000, onRevoked }: Props) {
         if (error instanceof ApiError && error.status === 401) {
           // Signed out or expired (the app returns to sign-in): drop the view and stop.
           setHandouts(null);
+          stopped = true;
           return;
         }
         if (error instanceof ApiError && error.status === 404) {
           // Access was revoked (or never existed): drop everything we hold and stop.
           etag = null;
           setHandouts(null);
+          stopped = true;
           onRevokedRef.current();
           return;
         }
         setConnectionLost(true); // keep the last known view and keep retrying
+      } finally {
+        inFlight = false;
       }
       if (!cancelled) timer = setTimeout(() => void poll(), intervalMs);
     }
 
+    wakeRef.current = () => {
+      if (!cancelled && !stopped && !inFlight) void poll();
+    };
     setHandouts(null);
     void poll();
     return () => {
       cancelled = true;
+      wakeRef.current = () => {};
       clearTimeout(timer);
     };
   }, [campaignId, intervalMs]);

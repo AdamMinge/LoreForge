@@ -86,13 +86,26 @@ async function send(path: string, options: RequestOptions): Promise<Response> {
     cache: "no-store",
   };
   for (let attempt = 0; ; attempt += 1) {
+    let response: Response | null = null;
     try {
-      return await fetch(`/api/v1${path}`, init);
+      response = await fetch(`/api/v1${path}`, init);
     } catch {
-      if (!idempotent || attempt >= CHANGE_RETRIES) throw new NetworkError(change);
-      await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS * (attempt + 1)));
+      response = null; // the connection dropped
     }
+    if (response && !fromProxyWithoutApi(response)) return response;
+    if (!idempotent || attempt >= CHANGE_RETRIES) throw new NetworkError(change);
+    await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS * (attempt + 1)));
   }
+}
+
+/**
+ * The reverse proxy answered for an API that is down or restarting: 502/503/504 without
+ * the API's JSON error envelope. Like a dropped connection, a change's outcome is unknown
+ * (a 504 may follow a commit). The API's own 503 carries an envelope and is a real answer.
+ */
+function fromProxyWithoutApi(response: Response): boolean {
+  const contentType = response.headers.get("content-type") ?? "";
+  return [502, 503, 504].includes(response.status) && !contentType.includes("application/json");
 }
 
 async function parse<T>(response: Response): Promise<T> {

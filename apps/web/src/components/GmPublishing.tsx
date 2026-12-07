@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import type { Schemas } from "../api/client";
+import { NetworkError, type Schemas } from "../api/client";
 import { endpoints } from "../api/endpoints";
+import { useOnReconnect, useUnsavedWarning } from "../connection";
 import { ErrorMessage } from "./ErrorMessage";
 
 type Entry = Schemas["GmLoreEntryView"];
@@ -40,6 +41,7 @@ export function GmPublishing({ campaignId, members }: { campaignId: string; memb
   useEffect(() => {
     void reload();
   }, [reload]);
+  useOnReconnect(() => void reload()); // committed state may have moved on meanwhile
 
   async function run(action: () => Promise<unknown>): Promise<boolean> {
     try {
@@ -72,14 +74,16 @@ export function GmPublishing({ campaignId, members }: { campaignId: string; memb
                 name={`Edit ${entry.title}`}
                 initial={entry}
                 submitLabel="Save"
-                onSubmit={(values) =>
-                  run(() =>
-                    endpoints.updateLore(campaignId, entry.id, {
-                      expected_revision: entry.revision,
-                      ...values,
-                    }),
-                  ).then((ok) => ok && setEditing(null))
-                }
+                save={async (values, operationId) => {
+                  await endpoints.updateLore(
+                    campaignId,
+                    entry.id,
+                    { expected_revision: entry.revision, ...values },
+                    operationId,
+                  );
+                  await reload();
+                  setEditing(null);
+                }}
               />
             )}
             {publishing === entry.id && (
@@ -104,7 +108,10 @@ export function GmPublishing({ campaignId, members }: { campaignId: string; memb
         ))}
       </ul>
       <LoreForm name="New lore entry" initial={EMPTY} submitLabel="Add lore entry" resetOnSubmit
-        onSubmit={(values) => run(() => endpoints.createLore(campaignId, values))} />
+        save={async (values, operationId) => {
+          await endpoints.createLore(campaignId, values, operationId);
+          await reload();
+        }} />
 
       <h3>Images (private until attached to a publication)</h3>
       <ul aria-label="Images">
@@ -155,30 +162,86 @@ export function GmPublishing({ campaignId, members }: { campaignId: string; memb
   );
 }
 
+type SaveStatus =
+  | { kind: "idle" }
+  | { kind: "saving" }
+  | { kind: "saved" }
+  | { kind: "failed"; error: unknown }
+  // The connection dropped: the server may or may not have applied it. Kept with its key,
+  // so retrying is safe (the server applies one Operation-Id at most once, ADR-0007).
+  | { kind: "uncertain"; values: LoreValues; operationId: string };
+
+const sameValues = (a: LoreValues, b: LoreValues) =>
+  a.title === b.title && a.summary === b.summary && a.body === b.body && a.gm_secret === b.gm_secret;
+
+/** Text editor with explicit states (REL-05): unsaved changes, saving, saved, failed, and
+ * "not saved yet" when the outcome is unknown. Unsent text stays in memory only. */
 function LoreForm(props: {
   name: string;
   initial: LoreValues;
   submitLabel: string;
   resetOnSubmit?: boolean;
-  onSubmit: (values: LoreValues) => Promise<unknown>;
+  /** Throws on failure; a NetworkError means the outcome is unknown. */
+  save: (values: LoreValues, operationId: string) => Promise<void>;
 }) {
-  const [values, setValues] = useState<LoreValues>({
+  const initial: LoreValues = {
     title: props.initial.title,
     summary: props.initial.summary,
     body: props.initial.body,
     gm_secret: props.initial.gm_secret,
-  });
+  };
+  const [values, setValues] = useState<LoreValues>(initial);
+  const [baseline, setBaseline] = useState<LoreValues>(initial);
+  const [status, setStatus] = useState<SaveStatus>({ kind: "idle" });
+  const dirty = !sameValues(values, baseline);
+  useUnsavedWarning(dirty || status.kind === "uncertain");
   const set = (key: keyof LoreValues) => (e: { target: { value: string } }) =>
     setValues((v) => ({ ...v, [key]: e.target.value }));
 
-  async function submit(event: FormEvent) {
+  async function send(payload: LoreValues, operationId: string) {
+    setStatus({ kind: "saving" });
+    try {
+      await props.save(payload, operationId);
+      const next = props.resetOnSubmit ? EMPTY : payload;
+      setBaseline(next);
+      setValues((current) => (sameValues(current, payload) ? next : current));
+      setStatus({ kind: "saved" });
+    } catch (error) {
+      setStatus(
+        error instanceof NetworkError
+          ? { kind: "uncertain", values: payload, operationId }
+          : { kind: "failed", error },
+      );
+    }
+  }
+
+  function submit(event: FormEvent) {
     event.preventDefault();
-    await props.onSubmit(values);
-    if (props.resetOnSubmit) setValues(EMPTY);
+    // Saving the same text again after an unknown outcome is the same action: same key.
+    const again = status.kind === "uncertain" && sameValues(status.values, values);
+    void send(values, again ? status.operationId : crypto.randomUUID());
   }
 
   return (
     <form aria-label={props.name} onSubmit={submit}>
+      <p role="status" aria-live="polite">
+        {status.kind === "uncertain"
+          ? "Not saved yet: the connection dropped, so this change may or may not have reached " +
+            "the server. Your text is kept here. Retrying is safe: it cannot be applied twice."
+          : status.kind === "saving"
+            ? "Saving…"
+            : dirty
+              ? "Unsaved changes."
+              : status.kind === "saved"
+                ? "Saved."
+                : ""}
+      </p>
+      {status.kind === "failed" && <ErrorMessage error={status.error} />}
+      {status.kind === "uncertain" && (
+        <button type="button" onClick={() => void send(status.values, status.operationId)}>
+          Retry sending
+        </button>
+      )}
       <label>Title <input value={values.title} onChange={set("title")} required maxLength={200} /></label>
       <label>Summary <textarea value={values.summary} onChange={set("summary")} maxLength={20000} /></label>
       <label>Body <textarea value={values.body} onChange={set("body")} maxLength={100000} /></label>

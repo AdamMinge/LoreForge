@@ -53,12 +53,26 @@ export const endpoints = {
       { method: "POST", body: { account_id: accountId } },
     ),
   lore: (campaignId: string) => api<Schemas["GmLoreEntryView"][]>(`/campaigns/${id(campaignId)}/lore`),
-  createLore: (campaignId: string, body: Schemas["CreateLoreEntryRequest"]) =>
-    api<Schemas["GmLoreEntryView"]>(`/campaigns/${id(campaignId)}/lore`, { method: "POST", body }),
-  updateLore: (campaignId: string, entryId: string, body: Schemas["UpdateLoreEntryRequest"]) =>
+  createLore: (
+    campaignId: string,
+    body: Schemas["CreateLoreEntryRequest"],
+    operationId?: string,
+  ) =>
+    api<Schemas["GmLoreEntryView"]>(`/campaigns/${id(campaignId)}/lore`, {
+      method: "POST",
+      body,
+      operationId,
+    }),
+  updateLore: (
+    campaignId: string,
+    entryId: string,
+    body: Schemas["UpdateLoreEntryRequest"],
+    operationId?: string,
+  ) =>
     api<Schemas["GmLoreEntryView"]>(`/campaigns/${id(campaignId)}/lore/${id(entryId)}`, {
       method: "PATCH",
       body,
+      operationId,
     }),
   publications: (campaignId: string) =>
     api<Schemas["GmPublicationView"][]>(`/campaigns/${id(campaignId)}/publications`),

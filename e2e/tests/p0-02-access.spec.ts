@@ -98,7 +98,10 @@ test("P0-02: invitations, scoped player views, revocation and CSRF", async ({ br
   await expect(alice.page.getByText("Signed in as Alice")).toBeVisible();
 
   // Session cookie flags as seen by the browser.
-  const cookie = (await alice.page.context().cookies()).find((c) => c.name === "lf_session");
+  // "__Host-lf_session" over HTTPS (Secure, no Domain, Path=/), "lf_session" on local HTTP.
+  const cookie = (await alice.page.context().cookies()).find((c) =>
+    ["lf_session", "__Host-lf_session"].includes(c.name),
+  );
   expect(cookie?.httpOnly).toBe(true);
   expect(cookie?.sameSite).toBe("Lax");
 

@@ -119,3 +119,14 @@ test("401 (signed out elsewhere or expired) clears the view and stops polling", 
   expect(calls.length).toBe(count);
   window.removeEventListener("loreforge:unauthenticated", signedOut);
 });
+
+test("coming back online polls at once instead of waiting for the interval", async () => {
+  const calls = mockApi({ [FEED]: () => feedResponse('"e1"') });
+  render(<Handouts campaignId={CID} intervalMs={60_000} onRevoked={() => {}} />);
+  expect(await screen.findByText("Tavern Rumour")).toBeInTheDocument();
+  expect(calls).toHaveLength(1);
+  window.dispatchEvent(new Event("online"));
+  await waitFor(() => expect(calls).toHaveLength(2));
+  window.dispatchEvent(new Event("focus"));
+  await waitFor(() => expect(calls).toHaveLength(3));
+});

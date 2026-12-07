@@ -102,3 +102,47 @@ test.each(["/auth/login", "/auth/logout", "/invitations/redeem", "/campaigns/c1/
     expect(fetchMock).toHaveBeenCalledTimes(1);
   },
 );
+
+// A proxy answering for an API that is down or restarting (P0-07): 502/503/504 without the
+// API's error envelope means the outcome of a change is unknown, exactly like a dropped
+// connection. The API's own 503 (with an envelope) is a real answer.
+test.each([502, 503, 504])(
+  "a bare %i from the proxy is an unknown outcome, retried with the same key",
+  async (status) => {
+    let calls = 0;
+    const seen: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_: unknown, init?: RequestInit) => {
+        seen.push((init?.headers as Record<string, string>)["Operation-Id"]!);
+        calls += 1;
+        return calls < 3
+          ? new Response("", { status, headers: { "content-type": "text/plain" } })
+          : json(201, { id: "e1" });
+      }),
+    );
+    await expect(api("/campaigns/c/lore", { method: "POST", body: {} })).resolves.toEqual({
+      id: "e1",
+    });
+    expect(new Set(seen).size).toBe(1);
+  },
+);
+
+test("a proxy failure that persists surfaces as an unknown outcome", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => new Response("Bad Gateway", { status: 502 })));
+  await expect(api("/campaigns/c/lore", { method: "POST", body: {} })).rejects.toBeInstanceOf(
+    NetworkError,
+  );
+  await expect(api("/campaigns/c/lore")).rejects.toBeInstanceOf(NetworkError);
+});
+
+test("the API's own 503 is a real answer, not retried", async () => {
+  const fetchMock = vi.fn(async () =>
+    json(503, { error: { code: "ai_unavailable", message: "AI is off.", request_id: "r" } }),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  await expect(api("/campaigns/c/ai/extractions", { method: "POST", body: {} })).rejects.toEqual(
+    expect.objectContaining({ status: 503, code: "ai_unavailable" }),
+  );
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
