@@ -1,5 +1,6 @@
 """P0-08 T1: backup manifests and the inventory used by backup and restore (ADR-0011)."""
 
+import ast
 import hashlib
 import json
 import subprocess
@@ -178,3 +179,19 @@ def test_every_asset_row_is_checked_against_its_file(
     assert report["missing"] == [second["id"]]
     assert report["orphans"] == [f"{campaign}/00000000-0000-0000-0000-000000000000"]
     assert db.scalar(select(func.count()).select_from(Asset)) == 2
+
+
+def test_a_symlinked_file_is_refused_even_with_the_right_content(tmp_path: Path) -> None:
+    staged = _staged(tmp_path)
+    built = _manifest(staged)
+    elsewhere = tmp_path / "elsewhere.dump"
+    (staged / "database.dump").rename(elsewhere)
+    (staged / "database.dump").symlink_to(elsewhere)  # same bytes, but outside the backup
+    assert manifest.verify_manifest(built, staged) == ["database.dump: missing"]
+
+
+def test_the_host_cli_parses_on_older_pythons() -> None:
+    # Hosts such as RHEL 9 ship Python 3.9: annotations must not be evaluated at runtime.
+    source = MANIFEST_PY.read_text()
+    assert "from __future__ import annotations" in source
+    ast.parse(source, feature_version=(3, 9))  # and no newer syntax

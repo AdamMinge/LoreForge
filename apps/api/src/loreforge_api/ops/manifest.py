@@ -10,6 +10,8 @@ and the size and SHA-256 of every file. ``verify_manifest`` refuses a backup dir
 whose files differ from it in any way.
 """
 
+from __future__ import annotations  # host Python 3.9 (e.g. RHEL 9) must parse this file
+
 import argparse
 import hashlib
 import json
@@ -89,7 +91,7 @@ def verify_manifest(manifest: dict[str, Any], directory: Path) -> list[str]:
     problems = []
     listed = manifest.get("files") or {}
     if sorted(listed) != sorted(FILES):
-        problems.append("the manifest does not list exactly the expected files")
+        return ["the manifest does not list exactly the expected files"]
     for name, expected in sorted(listed.items()):
         path = directory / name
         if not path.is_file() or path.is_symlink():

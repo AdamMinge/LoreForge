@@ -5,7 +5,8 @@
   drill.py compare <before.json> <after.json>
 
 ``seed`` builds a realistic campaign through the public API, as real clients do:
-- the GM, plus players Ada and Ben in campaign A, and Olga, who belongs only to campaign B;
+- the GM, plus players Ada and Ben in campaign A, Olga, who belongs only to campaign B,
+  and Cyd, whose membership in campaign A was revoked (her session stays valid);
 - lore with GM secrets, one entry edited twice (history);
 - a publication with an image targeted at Ada only, and one for all players;
 - server dice rolls and an encounter with a mechanical event.
@@ -120,10 +121,11 @@ def seed(origin: str, ca: str, email: str, password_file: str, state_path: str) 
     a = gm.ok("POST", "/campaigns", {"name": "Drill Campaign", "gm_notes": f"{SECRET} notes"})["id"]
     b = gm.ok("POST", "/campaigns", {"name": "Other Campaign"})["id"]
     players = {}
-    for campaign, name in ((a, "Ada"), (a, "Ben"), (b, "Olga")):
+    for campaign, name in ((a, "Ada"), (a, "Ben"), (b, "Olga"), (a, "Cyd")):
         token = gm.ok("POST", f"/campaigns/{campaign}/invitations", {})["token"]
         players[name] = _join(origin, ca, token, name)
     members = {m["display_name"]: m["membership_id"] for m in gm.ok("GET", f"/campaigns/{a}/members")}
+    gm.ok("POST", f"/campaigns/{a}/members/{members['Cyd']}/revoke")
 
     mill = gm.ok("POST", f"/campaigns/{a}/lore", {
         "title": "Old Mill", "summary": "A ruined mill", "body": "Avoid it at night",
@@ -213,7 +215,7 @@ def compare(before_path: str, after_path: str) -> int:
     allowed = sum(1 for v in before.values() if v.get("status") == 200)
     denied = len(before) - allowed
     print(f"{'PASS' if failures == 0 else 'FAIL'}  {len(before)} authorized views identical "
-          f"({allowed} allowed, {denied} refused) for GM, Ada, Ben and Olga")
+          f"({allowed} allowed, {denied} refused) for GM, Ada, Ben, Olga and revoked Cyd")
     leaks = [k for k, v in before.items() if not k.startswith("GM ") and SECRET in v.get("body", "")]
     print(f"{'PASS' if not leaks else 'FAIL'}  no player view contains a GM secret ({len(leaks)})")
     return 1 if failures or leaks else 0

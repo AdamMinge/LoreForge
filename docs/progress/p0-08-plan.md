@@ -36,7 +36,7 @@
   - It refuses a non-empty target and a wrong passphrase or a corrupted archive.
   - It verifies the checksums and the migration revision.
 - [x] **T3 Drill:** `scripts/backup-restore-drill.sh` as described above, printing PASS/FAIL lines and the timings.
-- [ ] **T4 Review + evidence:** an independent review; ADR-0011; `docs/runbooks/backup-restore.md`; `evidence/P0-08.md`; progress updates; the Phase 0 exit summary.
+- [x] **T4 Review + evidence:** an independent review; ADR-0011; `docs/runbooks/backup-restore.md`; `evidence/P0-08.md`; progress updates; the Phase 0 exit summary.
 
 ## As built (deviations)
 
