@@ -36,6 +36,9 @@ class Settings(BaseSettings):
     asset_max_pixels: int = Field(default=40_000_000, ge=1, le=200_000_000)
     # "test_fast" lowers Argon2 cost for automated tests only.
     password_hash_profile: Literal["standard", "test_fast"] = "standard"  # noqa: S105
+    # AI provider (ADR-0009). "none": AI features answer 503 and play is unaffected.
+    # "mock": a local, always-abstaining stand-in for development and demos only.
+    ai_provider: Literal["none", "mock"] = "none"
 
     @model_validator(mode="after")
     def _production_guards(self) -> Self:
@@ -48,4 +51,6 @@ class Settings(BaseSettings):
                 raise ValueError("allowed_origins must be set in production")
             if not self.asset_dir.is_absolute():
                 raise ValueError("asset_dir must be an absolute path in production")
+            if self.ai_provider == "mock":
+                raise ValueError("ai_provider 'mock' is for development only")
         return self

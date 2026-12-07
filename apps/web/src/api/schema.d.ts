@@ -73,6 +73,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/campaigns/{campaign_id}/ai/extractions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Extractions */
+        get: operations["list_extractions_api_v1_campaigns__campaign_id__ai_extractions_get"];
+        put?: never;
+        /**
+         * Create Extraction
+         * @description Extract candidate events from session notes. Nothing becomes canon.
+         */
+        post: operations["create_extraction_api_v1_campaigns__campaign_id__ai_extractions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/campaigns/{campaign_id}/ai/extractions/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Extraction */
+        get: operations["get_extraction_api_v1_campaigns__campaign_id__ai_extractions__job_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/campaigns/{campaign_id}/assets": {
         parameters: {
             query?: never;
@@ -770,6 +808,62 @@ export interface components {
              */
             id: string;
         };
+        /** AiJobView */
+        AiJobView: {
+            /** Abstain Reason */
+            abstain_reason: string | null;
+            /** Abstained */
+            abstained: boolean | null;
+            /** Attempts */
+            attempts: number;
+            /** Candidates */
+            candidates: components["schemas"]["CandidateView"][];
+            /** Context */
+            context: components["schemas"]["ContextRefView"][];
+            /** Corrections */
+            corrections: string[];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Error Code */
+            error_code: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Include Gm Secrets */
+            include_gm_secrets: boolean;
+            /** Kind */
+            kind: string;
+            /** Model */
+            model: string | null;
+            /** Notes */
+            notes: string;
+            /** Prompt Version */
+            prompt_version: string;
+            /** Provider */
+            provider: string;
+            /** Rejected */
+            rejected: components["schemas"]["RejectionView"][];
+            /** Schema Version */
+            schema_version: string;
+            /** Stale */
+            stale: boolean;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "running" | "succeeded" | "failed";
+            /** Usage */
+            usage: {
+                [key: string]: unknown;
+            } | null;
+        };
         /** AssignCharacterRequest */
         AssignCharacterRequest: {
             /**
@@ -817,6 +911,27 @@ export interface components {
             name: string;
             role: components["schemas"]["CampaignRole"];
         };
+        /** CandidateView */
+        CandidateView: {
+            /**
+             * Confidence
+             * @enum {string}
+             */
+            confidence: "high" | "medium" | "low";
+            /** Entity Ids */
+            entity_ids: string[];
+            /** Evidence */
+            evidence: components["schemas"]["EvidenceView"][];
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "event" | "state_change";
+            /** Summary */
+            summary: string;
+            /** Uncertainty */
+            uncertainty?: string | null;
+        };
         /** ChangeAudienceRequest */
         ChangeAudienceRequest: {
             /**
@@ -863,6 +978,16 @@ export interface components {
             command: components["schemas"]["SetInitiative"] | components["schemas"]["SetTieBreak"] | components["schemas"]["Start"] | components["schemas"]["NextTurn"] | components["schemas"]["End"] | components["schemas"]["Damage"] | components["schemas"]["Heal"] | components["schemas"]["TempHp"] | components["schemas"]["OverrideHp"];
             /** Expected Revision */
             expected_revision: number;
+        };
+        /** ContextRefView */
+        ContextRefView: {
+            /**
+             * Entry Id
+             * Format: uuid
+             */
+            entry_id: string;
+            /** Revision */
+            revision: number;
         };
         /** CreateCampaignRequest */
         CreateCampaignRequest: {
@@ -985,6 +1110,25 @@ export interface components {
              * @enum {string}
              */
             type: "end";
+        };
+        /** EvidenceView */
+        EvidenceView: {
+            /** End */
+            end: number;
+            /** Quote */
+            quote: string;
+            /** Start */
+            start: number;
+        };
+        /** ExtractionRequest */
+        ExtractionRequest: {
+            /**
+             * Include Gm Secrets
+             * @default false
+             */
+            include_gm_secrets?: boolean;
+            /** Notes */
+            notes: string;
         };
         /** FeedView */
         FeedView: {
@@ -1578,6 +1722,13 @@ export interface components {
              */
             csrf_token?: string | null;
         };
+        /** RejectionView */
+        RejectionView: {
+            /** Code */
+            code: string;
+            /** Index */
+            index: number;
+        };
         /** RelatedHandoutView */
         RelatedHandoutView: {
             /**
@@ -1896,6 +2047,107 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GmCampaignView"] | components["schemas"]["PlayerCampaignView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_extractions_api_v1_campaigns__campaign_id__ai_extractions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiJobView"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_extraction_api_v1_campaigns__campaign_id__ai_extractions_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required on every change: a fresh UUID per user action, reused only to retry that action. A replay answers with the current state and the header `Operation-Replayed: true`; a reused ID with a different request is 409 `operation_id_reused`; a missing or malformed ID is 422 `operation_id_required`. */
+                "Operation-Id"?: string | null;
+            };
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExtractionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiJobView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_extraction_api_v1_campaigns__campaign_id__ai_extractions__job_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiJobView"];
                 };
             };
             /** @description Validation Error */

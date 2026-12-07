@@ -47,11 +47,24 @@ class MockProvider:
     name: str = "mock"
 
     def complete(self, prompt: Prompt) -> ProviderResult:
-        if len(self.prompts) >= len(self.script):
+        self.prompts.append(prompt)  # recorded even when unexpected, so tests can see it
+        if len(self.prompts) > len(self.script):
             raise RuntimeError("unexpected extra provider call")
-        item = self.script[len(self.prompts)]
-        self.prompts.append(prompt)
+        item = self.script[len(self.prompts) - 1]
         text = item(prompt) if callable(item) else item
         return ProviderResult(
             text, "mock-1", {"input_chars": len(prompt.user), "output_chars": len(text)}
         )
+
+
+class AbstainingProvider:
+    """``ai_provider=mock`` outside tests: always a valid abstention, never invented content."""
+
+    name = "mock"
+
+    def complete(self, prompt: Prompt) -> ProviderResult:
+        text = (
+            '{"abstained": true, "abstain_reason": "Mock provider: no model is configured.", '
+            '"candidates": []}'
+        )
+        return ProviderResult(text, "mock-abstain", {"input_chars": len(prompt.user)})

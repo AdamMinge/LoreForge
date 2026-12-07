@@ -53,7 +53,7 @@
   - abstention combined with candidates is invalid
   - an injected `"</untrusted>"` in the notes stays inside its block
   - the prompt contains no `gm_secret` unless the GM opts in
-- [ ] **T2 Job + retrieval + API:** migration 0007 (`ai_job`), the settings flag, scoped retrieval, the job lifecycle with one correction retry, and the routes (POST, GET one, GET list). Tests:
+- [x] **T2 Job + retrieval + API:** migration 0007 (`ai_job`), the settings flag, scoped retrieval, the job lifecycle with one correction retry, and the routes (POST, GET one, GET list). Tests:
   - GM-only (player 403, outsider 404)
   - a replay creates no second job and makes no second provider call
   - `none` gives 503 `ai_unavailable`, and lore, rolls and encounters still work (AI-03)

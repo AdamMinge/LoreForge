@@ -20,6 +20,183 @@
         "title": "AccountView",
         "type": "object"
       },
+      "AiJobView": {
+        "properties": {
+          "abstain_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Abstain Reason"
+          },
+          "abstained": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Abstained"
+          },
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/CandidateView"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "context": {
+            "items": {
+              "$ref": "#/components/schemas/ContextRefView"
+            },
+            "title": "Context",
+            "type": "array"
+          },
+          "corrections": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Corrections",
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "include_gm_secrets": {
+            "title": "Include Gm Secrets",
+            "type": "boolean"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "notes": {
+            "title": "Notes",
+            "type": "string"
+          },
+          "prompt_version": {
+            "title": "Prompt Version",
+            "type": "string"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "rejected": {
+            "items": {
+              "$ref": "#/components/schemas/RejectionView"
+            },
+            "title": "Rejected",
+            "type": "array"
+          },
+          "schema_version": {
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "stale": {
+            "title": "Stale",
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "running",
+              "succeeded",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "usage": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Usage"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "schema_version",
+          "prompt_version",
+          "provider",
+          "model",
+          "attempts",
+          "notes",
+          "include_gm_secrets",
+          "context",
+          "stale",
+          "abstained",
+          "abstain_reason",
+          "candidates",
+          "rejected",
+          "corrections",
+          "error_code",
+          "usage",
+          "created_at",
+          "finished_at"
+        ],
+        "title": "AiJobView",
+        "type": "object"
+      },
       "AssignCharacterRequest": {
         "additionalProperties": false,
         "properties": {
@@ -99,6 +276,66 @@
           "role"
         ],
         "title": "CampaignSummary",
+        "type": "object"
+      },
+      "CandidateView": {
+        "properties": {
+          "confidence": {
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ],
+            "title": "Confidence",
+            "type": "string"
+          },
+          "entity_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Entity Ids",
+            "type": "array"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceView"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "kind": {
+            "enum": [
+              "event",
+              "state_change"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "uncertainty": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uncertainty"
+          }
+        },
+        "required": [
+          "kind",
+          "summary",
+          "entity_ids",
+          "evidence",
+          "confidence"
+        ],
+        "title": "CandidateView",
         "type": "object"
       },
       "ChangeAudienceRequest": {
@@ -299,6 +536,25 @@
           "command"
         ],
         "title": "CommandRequest",
+        "type": "object"
+      },
+      "ContextRefView": {
+        "properties": {
+          "entry_id": {
+            "format": "uuid",
+            "title": "Entry Id",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "entry_id",
+          "revision"
+        ],
+        "title": "ContextRefView",
         "type": "object"
       },
       "CreateCampaignRequest": {
@@ -573,6 +829,50 @@
           "type"
         ],
         "title": "End",
+        "type": "object"
+      },
+      "EvidenceView": {
+        "properties": {
+          "end": {
+            "title": "End",
+            "type": "integer"
+          },
+          "quote": {
+            "title": "Quote",
+            "type": "string"
+          },
+          "start": {
+            "title": "Start",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "quote"
+        ],
+        "title": "EvidenceView",
+        "type": "object"
+      },
+      "ExtractionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "include_gm_secrets": {
+            "default": false,
+            "title": "Include Gm Secrets",
+            "type": "boolean"
+          },
+          "notes": {
+            "maxLength": 20000,
+            "minLength": 1,
+            "title": "Notes",
+            "type": "string"
+          }
+        },
+        "required": [
+          "notes"
+        ],
+        "title": "ExtractionRequest",
         "type": "object"
       },
       "FeedView": {
@@ -1948,6 +2248,24 @@
         "title": "RedeemInvitationResponse",
         "type": "object"
       },
+      "RejectionView": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "index",
+          "code"
+        ],
+        "title": "RejectionView",
+        "type": "object"
+      },
       "RelatedHandoutView": {
         "properties": {
           "direction": {
@@ -2623,6 +2941,176 @@
         "summary": "Get Campaign",
         "tags": [
           "campaigns"
+        ]
+      }
+    },
+    "/api/v1/campaigns/{campaign_id}/ai/extractions": {
+      "get": {
+        "operationId": "list_extractions_api_v1_campaigns__campaign_id__ai_extractions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "campaign_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Campaign Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AiJobView"
+                  },
+                  "title": "Response List Extractions Api V1 Campaigns  Campaign Id  Ai Extractions Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Extractions",
+        "tags": [
+          "ai"
+        ]
+      },
+      "post": {
+        "description": "Extract candidate events from session notes. Nothing becomes canon.",
+        "operationId": "create_extraction_api_v1_campaigns__campaign_id__ai_extractions_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "campaign_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Campaign Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Required on every change: a fresh UUID per user action, reused only to retry that action. A replay answers with the current state and the header `Operation-Replayed: true`; a reused ID with a different request is 409 `operation_id_reused`; a missing or malformed ID is 422 `operation_id_required`.",
+            "in": "header",
+            "name": "Operation-Id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Required on every change: a fresh UUID per user action, reused only to retry that action. A replay answers with the current state and the header `Operation-Replayed: true`; a reused ID with a different request is 409 `operation_id_reused`; a missing or malformed ID is 422 `operation_id_required`.",
+              "title": "Operation-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExtractionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiJobView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Extraction",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/api/v1/campaigns/{campaign_id}/ai/extractions/{job_id}": {
+      "get": {
+        "operationId": "get_extraction_api_v1_campaigns__campaign_id__ai_extractions__job_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "campaign_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Campaign Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiJobView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Extraction",
+        "tags": [
+          "ai"
         ]
       }
     },

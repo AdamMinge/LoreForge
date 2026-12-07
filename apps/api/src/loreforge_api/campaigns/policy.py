@@ -34,6 +34,7 @@ class CampaignAction(StrEnum):
     MANAGE_ASSETS = "assets.manage"  # upload/list/fetch raw (GM-private) assets
     VIEW_PUBLISHED = "publications.view"  # player: only publications addressed to them
     ROLL_DICE = "rolls.create"  # server roll or manual report; player: own/assigned only
+    USE_AI = "ai.use"  # GM-only assistance; players cannot invoke AI (04-ai)
     MANAGE_ENCOUNTERS = "encounters.manage"  # create, read, every combat command (GM only)
 
 
